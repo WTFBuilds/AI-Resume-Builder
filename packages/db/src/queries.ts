@@ -1,493 +1,269 @@
-import { randomBytes } from "node:crypto";
-import { and, desc, eq, ilike, sql } from "drizzle-orm";
+import { ACTIVE_RESUME_LIMIT } from "./limits";
+import { randomBytes, randomUUID } from "node:crypto";
+import { MongoServerError, type Filter } from "mongodb";
 import {
-  defaultResumeConfig,
-  emptyResumeData,
-  ResumeConfigSchema,
-  ResumeDataSchema,
+  defaultResumeConfig, emptyResumeData, TEMPLATES,
+  ResumeConfigSchema, ResumeDataSchema, type ResumeData, type ResumeConfig,
 } from "@airesume/templates";
-import { db } from "./client";
-import {
-  exportJob,
-  resume,
-  resumeTag,
-  resumeVersion,
-  shareLink,
-  tag,
-  template,
-} from "./schema";
-
-/* ── errors ──────────────────────────────────────────────────────────────── */
+import { db, client } from "./client";
 
 export class NotFoundError extends Error {
-  constructor(message = "Not found") {
-    super(message);
-    this.name = "NotFoundError";
-  }
+  constructor(message = "Not found") { super(message); }
 }
-export class ForbiddenError extends Error {
-  constructor(message = "Forbidden") {
-    super(message);
-    this.name = "ForbiddenError";
-  }
-}
-export class ValidationError extends Error {
-  constructor(message = "Invalid document") {
-    super(message);
-    this.name = "ValidationError";
-  }
-}
-export class QuotaError extends Error {
-  constructor(message = "Plan limit reached") {
-    super(message);
-    this.name = "QuotaError";
-  }
-}
+export class ForbiddenError extends Error {}
+export class ValidationError extends Error {}
+export class QuotaError extends Error {}
 export class ConflictError extends Error {
-  readonly current: ResumeRow;
-  constructor(current: ResumeRow) {
-    super("Document changed since last save");
-    this.name = "ConflictError";
-    this.current = current;
+  constructor(readonly current: ResumeRow) { super("Document changed since last save"); }
+}
+
+interface Owned {
+  id: string;
+  userId: string;
+  createdAt: Date;
+}
+interface Snapshot {
+  title: string;
+  templateId: string;
+  data: ResumeData;
+  config: ResumeConfig;
+}
+export interface ResumeRow extends Owned, Snapshot {
+  status: "active" | "archived" | "trashed";
+  slot: number | null;
+  updatedAt: Date;
+  trashedAt: Date | null;
+  editsSinceVersion: number;
+  lastVersionAt: Date;
+  tagIds: string[];
+}
+export interface TagRow extends Owned { name: string; color: string | null }
+interface VersionRow extends Owned {
+  resumeId: string;
+  snapshot: Snapshot;
+  label: string | null;
+  auto: boolean;
+}
+interface ShareLinkRow extends Owned {
+  resumeId: string;
+  token: string;
+  revoked: boolean;
+  expiresAt: Date | null;
+}
+
+const resumes = db.collection<ResumeRow>("resumes");
+const versions = db.collection<VersionRow>("versions");
+const tags = db.collection<TagRow>("tags");
+const shares = db.collection<ShareLinkRow>("shares");
+const projection = { _id: 0 };
+
+
+// A partial unique index on (userId, slot) makes the quota atomic across tabs.
+async function allocateSlot<T>(userId: string, write: (slot: number) => Promise<T>) {
+  const occupied = await resumes.distinct("slot", {userId, status: "active"});
+  for (let slot = 0; slot < ACTIVE_RESUME_LIMIT; slot++) {
+    if (occupied.includes(slot)) continue;
+    try {
+      return await write(slot);
+    } catch (error) {
+      if (!(error instanceof MongoServerError && error.code === 11000)) throw error;
+    }
   }
+  throw new QuotaError(`Free plan allows ${ACTIVE_RESUME_LIMIT} active resumes. Archive one to make room.`);
 }
 
-/* ── row types ───────────────────────────────────────────────────────────── */
-
-export type ResumeRow = typeof resume.$inferSelect;
-export type ExportRow = typeof exportJob.$inferSelect;
-export type TagRow = typeof tag.$inferSelect;
-export type VersionRow = typeof resumeVersion.$inferSelect;
-export type TemplateRow = typeof template.$inferSelect;
-
-export const VERSION_EDIT_THRESHOLD = 20;
-export const VERSION_INTERVAL_MS = 5 * 60 * 1000;
-
-/* ── resumes ─────────────────────────────────────────────────────────────── */
-
-/** Free-plan limits (plan.md §13). Stripe enforcement lands in P2b. */
-export const FREE_ACTIVE_RESUME_LIMIT = 5;
-
-export async function createResume(
-  userId: string,
-  input: { title: string; templateId: string; data?: unknown },
-): Promise<ResumeRow> {
-  const tpl = await db.select().from(template).where(eq(template.id, input.templateId));
-  if (tpl.length === 0) throw new ValidationError("Unknown template");
-
-  const [{ n }] = await db
-    .select({ n: sql<number>`count(*)::int` })
-    .from(resume)
-    .where(and(eq(resume.userId, userId), eq(resume.status, "active")));
-  if (n >= FREE_ACTIVE_RESUME_LIMIT) {
-    throw new QuotaError(
-      `Free plan allows ${FREE_ACTIVE_RESUME_LIMIT} active resumes — archive one or upgrade to Pro.`,
-    );
-  }
-
-  const data = input.data === undefined ? emptyResumeData() : input.data;
-  const parsedData = ResumeDataSchema.safeParse(data);
-  if (!parsedData.success) throw new ValidationError("Invalid resume data");
-
-  const [row] = await db
-    .insert(resume)
-    .values({
-      userId,
-      title: input.title.trim() || "Untitled resume",
-      templateId: input.templateId,
-      data: parsedData.data,
-      config: defaultResumeConfig(),
-    })
-    .returning();
-  return row;
+function documentFields(input: {title: string; templateId: string; data?: unknown; config?: unknown}) {
+  if (!Object.hasOwn(TEMPLATES, input.templateId)) throw new ValidationError("Unknown template");
+  const data = ResumeDataSchema.safeParse(input.data === undefined ? emptyResumeData() : input.data);
+  const config = ResumeConfigSchema.safeParse(input.config === undefined ? defaultResumeConfig() : input.config);
+  if (!data.success || !config.success) throw new ValidationError("Invalid resume document");
+  const doc = {title: input.title.trim(), templateId: input.templateId, data: data.data, config: config.data};
+  if (Buffer.byteLength(JSON.stringify(doc)) > 256 * 1024) throw new ValidationError("Resume exceeds 256 KB");
+  return doc;
 }
 
-export async function duplicateResume(userId: string, id: string): Promise<ResumeRow> {
-  const row = await requireResume(userId, id);
-  const [copy] = await db
-    .insert(resume)
-    .values({
-      userId,
-      title: `${row.title} (copy)`,
-      templateId: row.templateId,
-      data: row.data,
-      config: row.config,
-    })
-    .returning();
-  return copy;
-}
-
-export interface ListResumesOptions {
-  status?: "active" | "archived" | "trashed";
-  q?: string;
-  tagId?: string;
-  limit?: number;
-  offset?: number;
-}
-
-export async function listResumes(
-  userId: string,
-  options: ListResumesOptions = {},
-): Promise<{ items: ResumeRow[]; total: number }> {
-  const status = options.status ?? "active";
-  const filters = [eq(resume.userId, userId), eq(resume.status, status)];
-  if (options.q) filters.push(ilike(resume.title, `%${options.q}%`));
-  if (options.tagId) {
-    filters.push(
-      sql`exists (select 1 from ${resumeTag} where ${resumeTag.resumeId} = ${resume.id} and ${resumeTag.tagId} = ${options.tagId})`,
-    );
-  }
-  const where = and(...filters);
-  const [items, count] = await Promise.all([
-    db
-      .select()
-      .from(resume)
-      .where(where)
-      .orderBy(desc(resume.updatedAt))
-      .limit(options.limit ?? 100)
-      .offset(options.offset ?? 0),
-    db.select({ n: sql<number>`count(*)::int` }).from(resume).where(where),
-  ]);
-  return { items, total: count[0]?.n ?? 0 };
-}
-
-/** Single ownership gate — every resume mutation/fetch goes through here. */
-export async function requireResume(userId: string, id: string): Promise<ResumeRow> {
-  const rows = await db.select().from(resume).where(eq(resume.id, id));
-  const row = rows[0];
-  if (!row) throw new NotFoundError("Resume not found");
-  if (row.userId !== userId) throw new ForbiddenError();
-  return row;
-}
-
-export interface ResumePatch {
-  title?: string;
-  data?: unknown;
-  config?: unknown;
-}
-
-/**
- * Autosave write with optimistic concurrency + rolling version snapshots
- * (snapshot the pre-patch state every VERSION_EDIT_THRESHOLD edits or
- * VERSION_INTERVAL_MS, whichever comes first).
- */
-export async function patchResume(
-  userId: string,
-  id: string,
-  patch: ResumePatch,
-  baseUpdatedAt?: string,
-): Promise<ResumeRow> {
-  return db.transaction(async (tx) => {
-    const rows = await tx.select().from(resume).where(eq(resume.id, id)).for("update");
-    const row = rows[0];
-    if (!row) throw new NotFoundError("Resume not found");
-    if (row.userId !== userId) throw new ForbiddenError();
-
-    if (baseUpdatedAt) {
-      const base = new Date(baseUpdatedAt).getTime();
-      if (Number.isNaN(base) || base !== row.updatedAt.getTime()) {
-        throw new ConflictError(row);
-      }
-    }
-
-    const update: Partial<typeof resume.$inferInsert> = { updatedAt: new Date() };
-    if (patch.title !== undefined) {
-      const title = patch.title.trim();
-      if (!title) throw new ValidationError("Title cannot be empty");
-      update.title = title;
-    }
-    if (patch.data !== undefined) {
-      const parsed = ResumeDataSchema.safeParse(patch.data);
-      if (!parsed.success) throw new ValidationError("Invalid resume data");
-      update.data = parsed.data;
-    }
-    if (patch.config !== undefined) {
-      const parsed = ResumeConfigSchema.safeParse(patch.config);
-      if (!parsed.success) throw new ValidationError("Invalid resume config");
-      update.config = parsed.data;
-    }
-
-    const snapshotDue =
-      row.editsSinceVersion >= VERSION_EDIT_THRESHOLD ||
-      Date.now() - row.lastVersionAt.getTime() >= VERSION_INTERVAL_MS;
-
-    if (snapshotDue) {
-      await tx.insert(resumeVersion).values({
-        resumeId: id,
-        snapshot: { title: row.title, data: row.data, config: row.config },
-        auto: true,
-      });
-    }
-
-    update.editsSinceVersion = snapshotDue ? 1 : row.editsSinceVersion + 1;
-    if (snapshotDue) update.lastVersionAt = new Date();
-
-    const [updated] = await tx.update(resume).set(update).where(eq(resume.id, id)).returning();
-    return updated;
+export async function createResume(userId: string, input: Parameters<typeof documentFields>[0]) {
+  const doc = documentFields({...input, title: input.title.trim() || "Untitled resume"});
+  return allocateSlot(userId, async slot => {
+    const now = new Date();
+    const row: ResumeRow = {
+      ...doc, id: randomUUID(), userId, status: "active", slot, tagIds: [],
+      createdAt: now, updatedAt: now, trashedAt: null, editsSinceVersion: 0, lastVersionAt: now,
+    };
+    await resumes.insertOne({...row});
+    return row;
   });
 }
 
-export async function setResumeStatus(
-  userId: string,
-  id: string,
-  status: "active" | "archived" | "trashed",
-): Promise<ResumeRow> {
-  await requireResume(userId, id);
-  const [row] = await db
-    .update(resume)
-    .set({ status, trashedAt: status === "trashed" ? new Date() : null, updatedAt: new Date() })
-    .where(eq(resume.id, id))
-    .returning();
+export async function duplicateResume(userId: string, id: string) {
+  const row = await requireResume(userId, id);
+  return createResume(userId, {...row, title: row.title.slice(0, 193) + " (copy)"});
+}
+
+export async function listResumes(userId: string, options: {
+  status?: ResumeRow["status"]; q?: string; tagId?: string; limit?: number; offset?: number;
+} = {}) {
+  const filter: Filter<ResumeRow> = { userId, status: options.status ?? "active" };
+  if (options.q) filter.title = new RegExp(options.q.slice(0,200).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i");
+  if (options.tagId) filter.tagIds = options.tagId;
+  const [items, total] = await Promise.all([
+    resumes.find(filter, {projection: {id:1, title:1, templateId:1, status:1, updatedAt:1, _id:0}})
+      .sort({updatedAt:-1}).skip(options.offset ?? 0).limit(options.limit ?? 100).toArray(),
+    resumes.countDocuments(filter),
+  ]);
+  return {items, total};
+}
+
+export async function requireResume(userId: string, id: string) {
+  const row = await resumes.findOne({id, userId}, {projection});
+  if (!row) throw new NotFoundError("Resume not found");
   return row;
 }
 
-export async function deleteResumeForever(userId: string, id: string): Promise<void> {
-  await requireResume(userId, id);
-  await db.delete(resume).where(eq(resume.id, id));
+function versionOf(row: ResumeRow, label: string | null): VersionRow {
+  const {title, templateId, data, config} = row;
+  return {
+    id: randomUUID(), resumeId: row.id, userId: row.userId, createdAt: new Date(),
+    snapshot: {title, templateId, data, config}, label, auto: label === null,
+  };
 }
 
-export async function purgeTrashedOlderThan(days: number): Promise<number> {
-  const cutoff = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
-  const deleted = await db
-    .delete(resume)
-    .where(and(eq(resume.status, "trashed"), sql`${resume.trashedAt} < ${cutoff}`))
-    .returning({ id: resume.id });
-  return deleted.length;
+// Keep the editor's timestamp token monotonic even for two writes in one millisecond.
+function nextTime(row: ResumeRow) {
+  return new Date(Math.max(Date.now(), row.updatedAt.getTime() + 1));
 }
 
-/* ── versions ────────────────────────────────────────────────────────────── */
+export async function patchResume(userId: string, id: string,
+  patch: {title?: string; templateId?: string; data?: unknown; config?: unknown},
+  baseUpdatedAt?: string, restoreLabel?: string,
+) {
+  const row = await requireResume(userId, id);
+  if (baseUpdatedAt !== undefined && baseUpdatedAt !== row.updatedAt.toISOString()) throw new ConflictError(row);
+  const doc = documentFields({...row, ...patch});
+  if (!doc.title) throw new ValidationError("Title cannot be empty");
+  const due = restoreLabel || row.editsSinceVersion >= 20 || Date.now() - row.lastVersionAt.getTime() >= 300000;
+  const updatedAt = nextTime(row);
+  const changes = {
+    ...doc, updatedAt, editsSinceVersion: due ? 1 : row.editsSinceVersion + 1,
+    lastVersionAt: due ? updatedAt : row.lastVersionAt,
+  };
+  const filter = {userId, id, updatedAt: row.updatedAt};
+  const result = due
+    ? await client.withSession(session => session.withTransaction(async () => {
+        const write = await resumes.updateOne(filter, {$set: changes}, {session});
+        if (write.matchedCount) await versions.insertOne(versionOf(row, restoreLabel ?? null), {session});
+        return write;
+      }))
+    : await resumes.updateOne(filter, {$set: changes});
+  if (!result.matchedCount) throw new ConflictError(await requireResume(userId, id));
+  return {...row, ...changes};
+}
 
-export async function listVersions(resumeId: string, limit = 50): Promise<VersionRow[]> {
-  return db
-    .select()
-    .from(resumeVersion)
-    .where(eq(resumeVersion.resumeId, resumeId))
-    .orderBy(desc(resumeVersion.createdAt))
-    .limit(limit);
+export async function setResumeStatus(userId: string, id: string, status: ResumeRow["status"]) {
+  const row = await requireResume(userId, id);
+  if (row.status === status) return row;
+  async function change(slot: number | null) {
+    const updatedAt = nextTime(row);
+    const changes = {status, updatedAt, slot, trashedAt: status === "trashed" ? updatedAt : null};
+    const result = await resumes.updateOne({userId, id, updatedAt: row.updatedAt}, {$set: changes});
+    if (!result.matchedCount) throw new ConflictError(await requireResume(userId, id));
+    return {...row, ...changes};
+  }
+  return status === "active" ? allocateSlot(userId, change) : change(null);
+}
+
+export async function deleteResumeForever(userId: string, id: string) {
+  await client.withSession(session => session.withTransaction(async () => {
+    const result = await resumes.deleteOne({userId, id}, {session});
+    if (!result.deletedCount) throw new NotFoundError();
+    await versions.deleteMany({userId, resumeId: id}, {session});
+    await shares.deleteMany({userId, resumeId: id}, {session});
+  }));
+}
+
+export async function listVersions(userId: string, resumeId: string, limit = 50) {
+  return versions.find({userId, resumeId}, {projection: {id:1, label:1, auto:1, createdAt:1, "snapshot.title":1}})
+    .sort({createdAt:-1}).limit(limit).toArray();
+}
+
+export async function getVersion(userId: string, resumeId: string, id: string) {
+  const version = await versions.findOne({userId, resumeId, id}, {projection});
+  if (!version) throw new NotFoundError("Version not found");
+  return version;
 }
 
 export async function createManualVersion(userId: string, id: string, label: string) {
   const row = await requireResume(userId, id);
-  const [version] = await db
-    .insert(resumeVersion)
-    .values({
-      resumeId: id,
-      snapshot: { title: row.title, data: row.data, config: row.config },
-      label,
-      auto: false,
-    })
-    .returning();
-  await db.update(resume).set({ lastVersionAt: new Date() }).where(eq(resume.id, id));
+  const version = versionOf(row, label);
+  await client.withSession(session => session.withTransaction(async () => {
+    const result = await resumes.updateOne({userId, id, updatedAt: row.updatedAt},
+      {$set: {lastVersionAt: version.createdAt, editsSinceVersion: 0}}, {session});
+    if (!result.matchedCount) throw new ConflictError(row);
+    await versions.insertOne({...version}, {session});
+  }));
   return version;
 }
 
-/* ── exports ─────────────────────────────────────────────────────────────── */
-
-export async function createExport(userId: string, resumeId: string): Promise<ExportRow> {
-  await requireResume(userId, resumeId);
-  const [row] = await db.insert(exportJob).values({ resumeId }).returning();
-  return row;
+export function listTags(userId: string) {
+  return tags.find({userId}, {projection}).sort({name:1}).toArray();
 }
 
-export async function getExport(exportId: string): Promise<ExportRow> {
-  const rows = await db.select().from(exportJob).where(eq(exportJob.id, exportId));
-  if (!rows[0]) throw new NotFoundError("Export not found");
-  return rows[0];
-}
-
-export async function requireExportForUser(userId: string, exportId: string): Promise<ExportRow> {
-  const rows = await db
-    .select({ e: exportJob })
-    .from(exportJob)
-    .innerJoin(resume, eq(resume.id, exportJob.resumeId))
-    .where(eq(exportJob.id, exportId));
-  const row = rows[0]?.e;
-  if (!row) throw new NotFoundError("Export not found");
-  if (
-    !(await db
-      .select({ userId: resume.userId })
-      .from(resume)
-      .where(and(eq(resume.id, row.resumeId), eq(resume.userId, userId)))
-      .then((r) => r.length))
-  ) {
-    throw new ForbiddenError();
+export async function createTag(userId: string, name: string, color?: string) {
+  const tag = {id: randomUUID(), userId, name: name.trim(), color: color ?? null, createdAt: new Date()};
+  if (!tag.name) throw new ValidationError("Tag name cannot be empty");
+  try {
+    await tags.insertOne({...tag});
+  } catch (error) {
+    if (error instanceof MongoServerError && error.code === 11000) throw new ValidationError("Tag already exists");
+    throw error;
   }
-  return row;
+  return tag;
 }
 
-export async function updateExport(
-  exportId: string,
-  update: Partial<typeof exportJob.$inferInsert>,
-): Promise<void> {
-  await db.update(exportJob).set(update).where(eq(exportJob.id, exportId));
+export async function deleteTag(userId: string, id: string) {
+  await tags.deleteOne({id,userId});
+  await resumes.updateMany({userId, tagIds:id}, {$pull: {tagIds:id}});
 }
 
-export async function pruneExports(resumeId: string, keep = 10): Promise<string[]> {
-  const stale = await db
-    .select({ id: exportJob.id, key: exportJob.storageKey })
-    .from(exportJob)
-    .where(eq(exportJob.resumeId, resumeId))
-    .orderBy(desc(exportJob.requestedAt))
-    .offset(keep);
-  if (stale.length > 0) {
-    await db.delete(exportJob).where(
-      sql`${exportJob.id} in (${sql.join(
-        stale.map((s) => sql`${s.id}::uuid`),
-        sql`, `,
-      )})`,
-    );
-  }
-  return stale.filter((s) => s.key).map((s) => s.key as string);
+export async function setResumeTags(userId: string, id: string, tagIds: string[]) {
+  const owned = await tags.distinct("id", {userId, id: {$in: tagIds}});
+  const result = await resumes.updateOne({userId, id}, {$set: {tagIds: owned}});
+  if (!result.matchedCount) throw new NotFoundError();
 }
 
-/* ── tags ────────────────────────────────────────────────────────────────── */
-
-export async function listTags(userId: string): Promise<TagRow[]> {
-  return db.select().from(tag).where(eq(tag.userId, userId)).orderBy(tag.name);
+export async function listTagsForAllResumes(userId: string) {
+  const [all, rows] = await Promise.all([
+    listTags(userId),
+    resumes.find({userId}, {projection:{id:1, tagIds:1}}).toArray(),
+  ]);
+  return new Map(rows.map(row => [row.id, all.filter(tag => row.tagIds.includes(tag.id))]));
 }
 
-export async function createTag(userId: string, name: string, color?: string): Promise<TagRow> {
-  const [row] = await db.insert(tag).values({ userId, name: name.trim(), color }).returning();
-  return row;
+export async function createShareLink(userId: string, resumeId: string, options: {expiresAt?: Date} = {}) {
+  const link = {
+    id: randomUUID(), userId, resumeId, token: randomBytes(18).toString("base64url"),
+    createdAt: new Date(), revoked: false, expiresAt: options.expiresAt ?? null,
+  };
+  await client.withSession(session => session.withTransaction(async () => {
+    const owned = await resumes.updateOne({userId, id:resumeId}, {$set: {lastSharedAt: link.createdAt}}, {session});
+    if (!owned.matchedCount) throw new NotFoundError();
+    await shares.insertOne({...link}, {session});
+  }));
+  return link;
 }
 
-export async function deleteTag(userId: string, tagId: string): Promise<void> {
-  const rows = await db.select().from(tag).where(eq(tag.id, tagId));
-  if (!rows[0]) throw new NotFoundError("Tag not found");
-  if (rows[0].userId !== userId) throw new ForbiddenError();
-  await db.delete(tag).where(eq(tag.id, tagId));
+export function listShareLinks(userId: string, resumeId: string) {
+  return shares.find({userId, resumeId}, {projection}).sort({createdAt:-1}).toArray();
 }
 
-export async function addTagToResume(userId: string, resumeId: string, tagId: string) {
-  await requireResume(userId, resumeId);
-  const rows = await db.select().from(tag).where(eq(tag.id, tagId));
-  if (!rows[0] || rows[0].userId !== userId) throw new ForbiddenError();
-  await db.insert(resumeTag).values({ resumeId, tagId }).onConflictDoNothing();
+export async function revokeShareLink(userId: string, resumeId: string, id: string) {
+  const result = await shares.updateOne({userId, resumeId, id}, {$set: {revoked:true}});
+  if (!result.matchedCount) throw new NotFoundError("Share link not found");
 }
 
-export async function removeTagFromResume(userId: string, resumeId: string, tagId: string) {
-  await requireResume(userId, resumeId);
-  await db
-    .delete(resumeTag)
-    .where(and(eq(resumeTag.resumeId, resumeId), eq(resumeTag.tagId, tagId)));
-}
-
-export async function listTagsForResume(resumeId: string): Promise<TagRow[]> {
-  return db
-    .select({ t: tag })
-    .from(resumeTag)
-    .innerJoin(tag, eq(tag.id, resumeTag.tagId))
-    .where(eq(resumeTag.resumeId, resumeId))
-    .then((rows) => rows.map((r) => r.t));
-}
-
-/** All tags for every resume of a user — one query (avoids dashboard N+1). */
-export async function listTagsForAllResumes(userId: string): Promise<Map<string, TagRow[]>> {
-  const rows = await db
-    .select({ resumeId: resumeTag.resumeId, tag })
-    .from(resumeTag)
-    .innerJoin(tag, eq(tag.id, resumeTag.tagId))
-    .innerJoin(resume, eq(resume.id, resumeTag.resumeId))
-    .where(eq(resume.userId, userId));
-  const map = new Map<string, TagRow[]>();
-  for (const row of rows) {
-    const list = map.get(row.resumeId) ?? [];
-    list.push(row.tag);
-    map.set(row.resumeId, list);
-  }
-  return map;
-}
-
-export async function setResumeTags(
-  userId: string,
-  resumeId: string,
-  tagIds: string[],
-): Promise<void> {
-  await requireResume(userId, resumeId);
-  await db.transaction(async (tx) => {
-    await tx.delete(resumeTag).where(eq(resumeTag.resumeId, resumeId));
-    if (tagIds.length > 0) {
-      // keep only tags owned by this user
-      const owned = await tx
-        .select({ id: tag.id })
-        .from(tag)
-        .where(and(eq(tag.userId, userId), sql`${tag.id} = any(${tagIds}::uuid[])`));
-      if (owned.length > 0) {
-        await tx
-          .insert(resumeTag)
-          .values(owned.map((o) => ({ resumeId, tagId: o.id })))
-          .onConflictDoNothing();
-      }
-    }
-  });
-}
-
-/* ── share links ─────────────────────────────────────────────────────────── */
-
-export type ShareLinkRow = typeof shareLink.$inferSelect;
-
-export async function createShareLink(
-  userId: string,
-  resumeId: string,
-  options: { expiresAt?: Date } = {},
-): Promise<ShareLinkRow> {
-  await requireResume(userId, resumeId);
-  const [row] = await db
-    .insert(shareLink)
-    .values({
-      resumeId,
-      token: randomBytes(18).toString("base64url"), // 24 chars, URL-safe
-      expiresAt: options.expiresAt ?? null,
-    })
-    .returning();
-  return row;
-}
-
-export async function listShareLinks(userId: string, resumeId: string): Promise<ShareLinkRow[]> {
-  await requireResume(userId, resumeId);
-  return db
-    .select()
-    .from(shareLink)
-    .where(eq(shareLink.resumeId, resumeId))
-    .orderBy(desc(shareLink.createdAt));
-}
-
-export async function revokeShareLink(
-  userId: string,
-  resumeId: string,
-  shareId: string,
-): Promise<void> {
-  await requireResume(userId, resumeId);
-  const rows = await db.select().from(shareLink).where(eq(shareLink.id, shareId));
-  const row = rows[0];
-  if (!row || row.resumeId !== resumeId) throw new NotFoundError("Share link not found");
-  await db.update(shareLink).set({ revoked: true }).where(eq(shareLink.id, shareId));
-}
-
-/** Public lookup — no auth, by token. Only active, non-revoked, unexpired. */
-export async function getActiveShareByToken(token: string): Promise<{
-  share: ShareLinkRow;
-  resume: ResumeRow;
-} | null> {
-  const rows = await db
-    .select({ s: shareLink, r: resume })
-    .from(shareLink)
-    .innerJoin(resume, eq(resume.id, shareLink.resumeId))
-    .where(eq(shareLink.token, token));
-  const row = rows[0];
-  if (!row) return null;
-  if (row.s.revoked) return null;
-  if (row.s.expiresAt && row.s.expiresAt.getTime() < Date.now()) return null;
-  if (row.r.status === "trashed") return null;
-  return { share: row.s, resume: row.r };
-}
-
-/* ── templates ───────────────────────────────────────────────────────────── */
-
-export async function listTemplates(): Promise<TemplateRow[]> {
-  return db
-    .select()
-    .from(template)
-    .where(eq(template.active, true))
-    .orderBy(template.sortOrder);
+export async function getActiveShareByToken(token: string) {
+  const share = await shares.findOne({token, revoked:false, $or:[{expiresAt:null}, {expiresAt:{$gt:new Date()}}]});
+  if (!share) return null;
+  const resume = await resumes.findOne({userId: share.userId, id: share.resumeId, status: {$ne:"trashed"}}, {projection});
+  return resume ? {share, resume} : null;
 }

@@ -11,6 +11,7 @@ import { apiUser, handleApiError, jsonError } from "@/lib/api";
 
 const patchSchema = z.object({
   title: z.string().max(200).optional(),
+  templateId: z.string().min(1).optional(),
   data: z.unknown().optional(),
   config: z.unknown().optional(),
   status: z.enum(["active", "archived", "trashed"]).optional(),
@@ -32,7 +33,7 @@ export async function GET(_req: Request, { params }: RouteParams) {
       data: row.data,
       config: row.config,
       updatedAt: row.updatedAt.toISOString(),
-      versions: (await listVersions(row.id, 20)).map((v) => ({
+      versions: (await listVersions(user.id, row.id, 20)).map((v) => ({
         id: v.id,
         label: v.label,
         auto: v.auto,
@@ -58,6 +59,9 @@ export async function PATCH(req: Request, { params }: RouteParams) {
       return NextResponse.json({ updatedAt: row.updatedAt.toISOString(), status: row.status });
     }
 
+    if ((patch.data !== undefined || patch.config !== undefined || patch.templateId !== undefined) && !baseUpdatedAt) {
+      return jsonError(422, { error: "Document edits require baseUpdatedAt" });
+    }
     const row = await patchResume(user.id, id, patch, baseUpdatedAt);
     return NextResponse.json({
       updatedAt: row.updatedAt.toISOString(),

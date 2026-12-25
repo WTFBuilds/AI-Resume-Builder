@@ -1,54 +1,39 @@
-import { createHmac } from "node:crypto";
 import { requireResume } from "@airesume/db";
-import { NextResponse } from "next/server";
-import { apiUser, handleApiError } from "@/lib/api";
+import { apiUser, handleApiError, jsonError } from "@/lib/api";
+import { renderPdf, ResumeOverflowError, PreviewMismatchError } from "@/lib/pdf";
 
-// The render runs on the EC2 worker (Chromium) — allow time for cold starts.
 export const maxDuration = 60;
 
-/**
- * GET — render the resume to PDF on the EC2 worker and stream it through.
- * Session + ownership verified here; the worker is gated by a 10-minute
- * HMAC token (INTERNAL_TOKEN shared with the worker). Nothing is stored.
- */
-export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
+export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const { user, response } = await apiUser();
   if (response) return response;
   try {
     const { id } = await params;
-    await requireResume(user.id, id);
-
-    const workerBase = process.env.WORKER_DOWNLOAD_URL;
-    const internalToken = process.env.INTERNAL_TOKEN;
-    if (!workerBase || !internalToken) {
-      return NextResponse.json(
-        { error: "PDF service is not configured (missing WORKER_DOWNLOAD_URL / INTERNAL_TOKEN)" },
-        { status: 503 },
-      );
+    const row = await requireResume(user.id, id);
+    const revision = new URL(req.url).searchParams.get("revision");
+    if (row.status === "trashed") return jsonError(404, { error: "Resume is in trash" });
+    if (revision && revision !== row.updatedAt.toISOString()) {
+      return jsonError(409, { error: "Resume changed in another tab. Reload before exporting." });
     }
 
-    const expiry = Math.floor(Date.now() / 1000) + 600;
-    const token = createHmac("sha256", internalToken).update(`${id}.${expiry}`).digest("hex");
-    const upstream = await fetch(`${workerBase}/pdf/${id}?t=${token}&e=${expiry}`, {
-      cache: "no-store",
-    });
-
-    if (!upstream.ok || !upstream.body) {
-      const message = await upstream.text().catch(() => "");
-      return NextResponse.json(
-        { error: message || "PDF rendering failed" },
-        { status: upstream.status === 404 ? 404 : 502 },
-      );
+    const signature = new URL(req.url).searchParams.get("fit");
+    if (signature !== null && !/^\d{1,2}-[a-f0-9]{1,8}$/.test(signature)) {
+      return jsonError(400, { error: "Invalid preview layout" });
     }
-
-    return new NextResponse(upstream.body, {
+    const pdf = await renderPdf(user.id, {
+      data: row.data, config: row.config, templateSlug: row.templateId,
+    }, signature ?? undefined);
+    if (pdf === null) return jsonError(429, {error: "PDF renderer busy. Try again shortly."});
+    return new Response(new Uint8Array(pdf), {
       headers: {
         "Content-Type": "application/pdf",
-        "Content-Disposition": `attachment; filename="airesume-${id}.pdf"`,
+        "Content-Disposition": `attachment; filename="airesume-${row.id}.pdf"`,
         "Cache-Control": "private, no-store",
       },
     });
   } catch (err) {
+    if (err instanceof ResumeOverflowError) return jsonError(422, { error: err.message, code: "page_overflow" });
+    if (err instanceof PreviewMismatchError) return jsonError(409, { error: err.message });
     return handleApiError(err);
   }
 }

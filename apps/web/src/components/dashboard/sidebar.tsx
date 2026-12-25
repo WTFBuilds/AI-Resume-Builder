@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  Menu,
   Archive,
   FileText,
   LogOut,
@@ -13,6 +14,7 @@ import {
   UserRound,
 } from "lucide-react";
 import Link from "next/link";
+import { Logo } from "@/components/marketing/logo";
 import { usePathname, useSearchParams } from "next/navigation";
 import { authClient, signOut } from "@airesume/auth/client";
 import { Badge, Button, Dropdown, MenuItem, MenuLabel, MenuSeparator } from "@airesume/ui";
@@ -49,7 +51,7 @@ export function DashboardSidebar({ user, tags }: SidebarProps) {
       className={[
         "flex items-center gap-2.5 rounded-(--radius) px-3 py-2 text-sm transition-colors",
         active
-          ? "bg-[var(--accent-soft)] font-medium text-[var(--accent)]"
+          ? "workspace-active bg-[var(--accent-soft)] font-medium text-[var(--accent)]"
           : "text-[var(--ink-2)] hover:bg-[var(--surface-2)] hover:text-[var(--ink)]",
       ].join(" ")}
     >
@@ -60,17 +62,13 @@ export function DashboardSidebar({ user, tags }: SidebarProps) {
 
   return (
     <>
-      <aside className="sticky top-0 hidden h-dvh w-60 shrink-0 flex-col border-r border-[var(--line)] bg-[var(--surface)] md:flex">
-        <div className="px-4 pb-2 pt-4">
-          <Link href="/">
-            <span className="text-[17px] font-bold tracking-tight text-[var(--ink)]">
-              AI<span className="text-[var(--accent)]">Resume</span>
-            </span>
-          </Link>
+      <aside className="workspace-nav sticky top-0 hidden h-dvh w-60 shrink-0 flex-col border-r border-[var(--line)] bg-[var(--surface)] md:flex">
+        <div className="px-5 pb-5 pt-6">
+          <Logo />
         </div>
 
         <div className="px-3 pb-3">
-          <Button className="w-full" onClick={() => setNewOpen(true)}>
+          <Button className="h-10 w-full" onClick={() => setNewOpen(true)}>
             <Plus /> New resume
           </Button>
         </div>
@@ -140,12 +138,8 @@ export function DashboardSidebar({ user, tags }: SidebarProps) {
       </aside>
 
       {/* Mobile top bar */}
-      <div className="fixed inset-x-0 top-0 z-30 flex items-center justify-between border-b border-[var(--line)] bg-[var(--surface)] px-4 py-3 md:hidden">
-        <Link href="/">
-          <span className="text-[16px] font-bold tracking-tight text-[var(--ink)]">
-            AI<span className="text-[var(--accent)]">Resume</span>
-          </span>
-        </Link>
+      <div className="workspace-top fixed inset-x-0 top-0 z-30 flex items-center justify-between border-b border-[var(--line)] bg-[var(--surface)] px-4 py-3 md:hidden">
+        <Logo />
         <div className="flex items-center gap-2">
           <Button size="icon-sm" variant="ghost" onClick={toggle} aria-label="Toggle theme">
             {theme === "dark" ? <Sun /> : <Moon />}
@@ -153,6 +147,21 @@ export function DashboardSidebar({ user, tags }: SidebarProps) {
           <Button size="sm" onClick={() => setNewOpen(true)}>
             <Plus /> New
           </Button>
+          <Dropdown
+            width={210}
+            trigger={<button type="button" aria-label="Workspace navigation" className="grid size-9 place-items-center rounded-(--radius) hover:bg-[var(--surface-2)]"><Menu size={19}/></button>}
+          >
+            <MenuLabel>{user.email}</MenuLabel>
+            <MenuItem icon={<FileText/>} onSelect={() => window.location.assign("/dashboard")}>All resumes</MenuItem>
+            <MenuItem icon={<Archive/>} onSelect={() => window.location.assign("/dashboard/archive")}>Archive</MenuItem>
+            <MenuItem icon={<Trash2/>} onSelect={() => window.location.assign("/dashboard/trash")}>Trash</MenuItem>
+            <MenuSeparator />
+            <MenuItem icon={<Settings/>} onSelect={() => window.location.assign("/settings")}>Account settings</MenuItem>
+            <MenuItem icon={<LogOut/>} danger onSelect={async () => {
+              await authClient.signOut();
+              window.location.assign("/");
+            }}>Sign out</MenuItem>
+          </Dropdown>
         </div>
       </div>
 

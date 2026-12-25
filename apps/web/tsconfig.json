@@ -16,6 +16,7 @@
   },
   "include": [
     "next-env.d.ts",
+    "tests/**/*.ts",
     "src/**/*.ts",
     "src/**/*.tsx",
     "next.config.ts",

@@ -46,7 +46,7 @@ export function Dialog({ open, onClose, title, description, children, footer, wi
 
   return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-4 sm:items-center"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 backdrop-blur-sm p-4 sm:items-center"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -64,7 +64,7 @@ export function Dialog({ open, onClose, title, description, children, footer, wi
       >
         <div className="flex items-start justify-between gap-4 border-b border-[var(--line)] px-5 py-4">
           <div>
-            <h2 className="text-sm font-semibold text-[var(--ink)]">{title}</h2>
+            <h2 className="display-type text-base font-bold text-[var(--ink)]">{title}</h2>
             {description ? (
               <p className="mt-0.5 text-xs text-[var(--ink-2)]">{description}</p>
             ) : null}

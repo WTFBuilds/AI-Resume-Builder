@@ -1,4 +1,4 @@
-import { listResumes, listTags, listTagsForAllResumes } from "@airesume/db";
+import { ACTIVE_RESUME_LIMIT, listResumes, listTags, listTagsForAllResumes } from "@airesume/db";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Badge } from "@airesume/ui";
@@ -29,20 +29,18 @@ export default async function DashboardPage({
   }));
 
   return (
-    <main className="mx-auto w-full max-w-4xl px-4 pb-16 pt-20 md:px-8 md:pt-10">
+    <main className="workspace-main mx-auto w-full max-w-4xl px-4 pb-16 pt-20 md:px-8 md:pt-10">
       <div className="mb-6 flex items-center justify-between">
         <div>
-          <h1 className="text-xl font-bold tracking-tight text-[var(--ink)]">All resumes</h1>
+          <span className="brand-label workspace-title">Workspace</span>
+          <h1>All resumes</h1>
           <p className="mt-1 text-sm text-[var(--ink-2)]">
             Welcome back, {user.name.split(" ")[0]}.
           </p>
         </div>
-        <p className="hidden items-center gap-2 text-sm text-[var(--ink-2)] sm:flex">
-          You&apos;re on the free plan <Badge variant="accent">Beta</Badge>{" "}
-          <Link href="/pricing" className="text-[var(--accent)] hover:underline">
-            Upgrade
-          </Link>
-        </p>
+        {!sp.q && !sp.tag && <Link href="/pricing" className="plan-link">
+          <Badge variant="accent">Free</Badge> {listItems.length} of {ACTIVE_RESUME_LIMIT} active
+        </Link>}
       </div>
       <ResumeList
         items={listItems}

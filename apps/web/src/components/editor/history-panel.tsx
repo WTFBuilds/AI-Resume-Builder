@@ -44,6 +44,7 @@ export function HistoryPanel({ store, onClose }: { store: EditorStoreApi; onClos
     setSaving(true);
     try {
       await store.getState().flush();
+      if (store.getState().saveState !== "saved") return toast.error("Save edits before creating a version");
       const res = await fetch(`/api/resumes/${store.getState().resumeId}/versions`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -64,22 +65,30 @@ export function HistoryPanel({ store, onClose }: { store: EditorStoreApi; onClos
   async function restore(version: VersionRow) {
     setRestoringId(version.id);
     try {
-      // fetch the full snapshot for this version
+      await store.getState().flush();
+      if (store.getState().saveState !== "saved") return toast.error("Resolve unsaved edits before restoring.");
+      const backup = await fetch(`/api/resumes/${store.getState().resumeId}/versions`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ label: "Before restore" }),
+      });
+      if (!backup.ok) return toast.error("Could not back up current edits.");
       const res = await fetch(`/api/resumes/${store.getState().resumeId}/versions/${version.id}`);
       if (!res.ok) {
         toast.error("Could not load the version snapshot");
         return;
       }
       const body = await res.json();
-      const snap = body.snapshot as { title?: string; data?: unknown; config?: unknown } | undefined;
+      const snap = body.snapshot as import("./store").EditorDoc | undefined;
       if (!snap?.data) {
         toast.error("Version snapshot is empty");
         return;
       }
       store.getState().restoreSnapshot({
         title: snap.title ?? store.getState().title,
-        data: snap.data as never,
-        config: snap.config as never,
+        templateId: snap.templateId ?? store.getState().templateId,
+        data: snap.data,
+        config: snap.config,
       });
       toast.success(`Restored version from ${timeAgo(version.createdAt)}`);
       onClose();
@@ -95,7 +104,7 @@ export function HistoryPanel({ store, onClose }: { store: EditorStoreApi; onClos
           <div className="flex items-center gap-2">
             <History className="size-4 text-[var(--accent)]" />
             <div>
-              <h2 className="text-sm font-semibold text-[var(--ink)]">Version history</h2>
+              <h2 className="display-type text-base font-bold text-[var(--ink)]">Version history</h2>
               <p className="text-xs text-[var(--muted)]">
                 Automatic snapshots while you work · {saveState === "saved" ? "all changes saved" : "unsaved changes"}
               </p>

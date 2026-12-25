@@ -5,7 +5,6 @@ import {
   ArchiveRestore,
   Braces,
   Copy,
-  FileText,
   MoreHorizontal,
   Pencil,
   Search,
@@ -14,6 +13,7 @@ import {
   X,
 } from "lucide-react";
 import Link from "next/link";
+import { SheetIcon } from "./sheet-icon";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
@@ -77,9 +77,9 @@ export function ResumeList({
 
   const emptyCopy: Record<typeof status, { title: string; description: string; cta?: boolean }> = {
     active: {
-      title: "No resumes yet",
+      title: "Start your first resume",
       description:
-        "Create your first resume from a template — the editor has structured forms and a live preview.",
+        "Choose a layout, fill in your details and watch the page take shape.",
       cta: true,
     },
     archived: {
@@ -108,13 +108,13 @@ export function ResumeList({
 
       {filtered.length === 0 ? (
         <EmptyState
-          title={emptyCopy[status].title}
-          description={emptyCopy[status].description}
+          title={query.trim() ? "No matching resumes" : emptyCopy[status].title}
+          description={query.trim() ? "Try another title or clear the search field." : emptyCopy[status].description}
           action={
-            status === "active" ? (
-              <Link href="/dashboard?new=1">
-                <Button>New resume</Button>
-              </Link>
+            query.trim() ? (
+              <Button variant="secondary" onClick={() => setQuery("")}>Clear search</Button>
+            ) : status === "active" ? (
+              <Link className="inline-flex items-center rounded-(--radius) bg-[var(--brand)] px-4 py-2 text-sm font-semibold text-[var(--on-brand)]" href="/dashboard?new=1">New resume</Link>
             ) : undefined
           }
         />
@@ -136,10 +136,11 @@ export function ResumeList({
                   key={item.id}
                   className="border-b border-[var(--line)] transition-colors last:border-0 hover:bg-[var(--surface-2)]"
                 >
-                  <td className="px-4 py-3">
+                  <td className="px-4 py-4">
+                    <SheetIcon template={item.templateId} />
                     <Link
                       href={`/resume/${item.id}`}
-                      className="font-medium text-[var(--ink)] hover:text-[var(--accent)] hover:underline"
+                      className="inline-block max-w-[18rem] truncate align-middle font-semibold text-[var(--ink)] hover:text-[var(--accent)] hover:underline"
                     >
                       {item.title}
                     </Link>
@@ -180,7 +181,7 @@ export function ResumeList({
           <ul className="divide-y divide-[var(--line)] md:hidden">
             {filtered.map((item) => (
               <li key={item.id} className="flex items-center gap-3 px-4 py-3">
-                <FileText className="size-4 shrink-0 text-[var(--muted)]" />
+                <SheetIcon template={item.templateId} />
                 <div className="min-w-0 flex-1">
                   <Link
                     href={`/resume/${item.id}`}

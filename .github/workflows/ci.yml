@@ -23,17 +23,15 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Test editor saves
+        run: pnpm test
+
       - name: Typecheck
         run: pnpm typecheck
 
       - name: Build
         run: pnpm build
         env:
-          DATABASE_URL: postgres://ci:ci@localhost:5432/airesume_ci
+          MONGODB_URI: mongodb://127.0.0.1:27017
+          BETTER_AUTH_URL: http://localhost:3000
           BETTER_AUTH_SECRET: ci-secret-not-used-at-runtime
-
-      # ESLint is deferred to Phase 2: eslint-config-next's legacy-config patch
-      # is incompatible with pnpm's isolated layout under ESLint 9 flat config.
-      # Placeholder for e2e (Playwright) — wired in Phase 1 hardening:
-      # - name: E2E smoke
-      #   run: pnpm e2e

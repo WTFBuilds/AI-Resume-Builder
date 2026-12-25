@@ -1,17 +1,14 @@
 packages:
-  - "apps/*"
-  - "packages/*"
+  - "apps/web"
+  - "packages/auth"
+  - "packages/config"
+  - "packages/db"
+  - "packages/templates"
+  - "packages/ui"
 
-# pnpm 12 blocks lifecycle scripts by default; these packages need them
-# (chromium download, native binaries, css engine).
+# Native build tools for the web workspace.
 allowBuilds:
-  puppeteer: true
-  puppeteer-core: true
   "@tailwindcss/oxide": true
   esbuild: true
   sharp: true
   "@swc/core": true
-  workerd: true
-  unrs-resolver: true
-  protobufjs: true
-  msgpackr-extract: true

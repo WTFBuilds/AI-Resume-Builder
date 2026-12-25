@@ -1,96 +1,90 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { fitResume, PAGE_SIZES, SAMPLE_CONFIG, SAMPLE_DATA, type PageFit } from "@airesume/templates";
 import { renderResumeHtml } from "@airesume/templates/render";
-import { SAMPLE_CONFIG, SAMPLE_DATA } from "@airesume/templates";
 
-/**
- * Renders a live, real template output inside browser chrome —
- * marketing shows the actual product renderer, not a screenshot.
- */
+export const exampleBullet = "Cut dashboard load time by 42% for 18,000 weekly users.";
+
+function sample(bullet: string) {
+  const data = structuredClone(SAMPLE_DATA);
+  Object.assign(data.basics, {
+    name: "Alex Morgan", label: "Software Engineer", email: "alex@example.com",
+    phone: "+1 (415) 555-0132", location: "San Francisco, CA", url: "https://alex.example.com",
+    profiles: [],
+  });
+  data.experience[0].bullets[0] = bullet;
+  return data;
+}
+
 export function ResumePreviewFrame({
-  templateSlug = "classic",
-  scale = "fit",
-  chrome = true,
-  url = "app.airesume.com/resume/8f2c",
-  maxWidth,
-  className,
+  templateSlug = "classic", scale = "fit", maxWidth, className, bullet = exampleBullet, onFit, highlight = false,
 }: {
   templateSlug?: string;
   scale?: "fit" | number;
   chrome?: boolean;
-  url?: string;
   maxWidth?: number;
   className?: string;
+  bullet?: string;
+  onFit?: (layout: PageFit) => void;
+  highlight?: boolean;
 }) {
-  const containerRef = useRef<HTMLDivElement>(null);
-  const [containerWidth, setContainerWidth] = useState(0);
-
-  const html = useMemo(
-    () => renderResumeHtml({ data: SAMPLE_DATA, config: { ...SAMPLE_CONFIG }, templateSlug }),
-    [templateSlug],
-  );
+  const wrap = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(0);
+  const [visible, setVisible] = useState(false);
+  const [ready, setReady] = useState(false);
+  const page = PAGE_SIZES[SAMPLE_CONFIG.pageSize];
+  const w = page.w * 96;
+  const h = page.h * 96;
+  const [height, setHeight] = useState(h);
+  const factor = scale === "fit" ? width / w : scale;
+  const html = useMemo(() => visible ? renderResumeHtml({
+    data: sample(bullet), config: { ...SAMPLE_CONFIG }, templateSlug,
+  }) : "", [visible, templateSlug, bullet]);
 
   useEffect(() => {
-    if (scale !== "fit") return;
-    const el = containerRef.current;
+    const el = wrap.current;
     if (!el) return;
-    const ro = new ResizeObserver((entries) => {
-      setContainerWidth(entries[0]?.contentRect.width ?? 0);
-    });
-    ro.observe(el);
-    setContainerWidth(el.getBoundingClientRect().width);
-    return () => ro.disconnect();
-  }, [scale]);
+    const observer = new ResizeObserver(([entry]) => setWidth(entry.contentRect.width));
+    observer.observe(el);
+    const lazy = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting) {
+        setVisible(true);
+        lazy.disconnect();
+      }
+    }, { rootMargin: "250px" });
+    lazy.observe(el);
+    return () => { observer.disconnect(); lazy.disconnect(); };
+  }, []);
 
-  const PAGE_W = 816; // 8.5in at 96dpi
-  const PAGE_H = 1056;
-  const effectiveScale =
-    scale === "fit"
-      ? containerWidth > 0
-        ? Math.min(1, containerWidth / PAGE_W)
-        : 0.4
-      : scale;
-  const scaledH = PAGE_H * effectiveScale;
-  const inner = maxWidth ? Math.min(maxWidth, PAGE_W) : PAGE_W;
+  async function measure(frame: HTMLIFrameElement) {
+    const doc = frame.contentDocument;
+    if (!doc?.querySelector(".page")) return;
+    const layout = await fitResume(doc);
+    if (!frame.isConnected || frame.contentDocument !== doc) return;
+    if (highlight) {
+      const row = Array.from(doc.querySelectorAll("li")).find(el => el.textContent === bullet);
+      if (row) row.style.background = "#e2fab0";
+    }
+    setHeight(Math.max(h, layout.height));
+    setReady(true);
+    onFit?.(layout);
+  }
 
   return (
-    <div className={className}>
-      {chrome ? (
-        <div className="flex items-center gap-2 rounded-t-(--radius-lg) border border-b-0 border-[var(--line-strong)] bg-[var(--surface-2)] px-3 py-2">
-          <span className="size-2.5 rounded-full bg-[#ff5f57]" />
-          <span className="size-2.5 rounded-full bg-[#febc2e]" />
-          <span className="size-2.5 rounded-full bg-[#28c840]" />
-          <span className="ml-2 truncate rounded-(--radius-sm) bg-[var(--surface)] px-3 py-1 text-[11px] text-[var(--ink-2)]">
-            {url}
-          </span>
-        </div>
-      ) : null}
-      <div
-        ref={containerRef}
-        className={
-          chrome
-            ? "overflow-hidden rounded-b-(--radius-lg) border border-[var(--line-strong)] bg-[var(--surface-2)]"
-            : "overflow-hidden rounded-(--radius-lg) border border-[var(--line-strong)] bg-[var(--surface-2)]"
-        }
-      >
-        <div style={{ height: scaledH }} className="overflow-hidden">
-          <iframe
-            title="AIResume live template preview"
-            srcDoc={html}
-            sandbox="allow-same-origin"
-            style={{
-              width: inner,
-              height: PAGE_H,
-              border: 0,
-              transform: `scale(${effectiveScale})`,
-              transformOrigin: "top left",
-              display: "block",
-              background: "#fff",
-            }}
-          />
-        </div>
-      </div>
+    <div ref={wrap} className={`sample-frame ${className ?? ""}`}
+      style={{ maxWidth: maxWidth ?? w, width: scale === "fit" ? "100%" : w * scale, aspectRatio: w / height }}>
+      {!ready && <div className="sample-fallback"><b>Alex Morgan</b><p>Software Engineer</p>
+        <div />Experience<div />Projects<div />Skills<div /></div>}
+      {html && factor > 0 && <iframe
+        title={`${templateSlug} sample resume`}
+        srcDoc={html}
+        sandbox="allow-same-origin"
+        tabIndex={-1}
+        onLoad={e => void measure(e.currentTarget)}
+        className="pointer-events-none absolute left-0 top-0 block origin-top-left border-0"
+        style={{ width: w, height, transform: `scale(${factor})` }}
+      />}
     </div>
   );
 }

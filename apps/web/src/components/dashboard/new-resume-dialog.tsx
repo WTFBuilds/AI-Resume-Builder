@@ -32,7 +32,7 @@ export function NewResumeDialog({
   const fileRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    if (open && initialTemplate) setSelected(initialTemplate);
+    if (open && initialTemplate && TEMPLATE_LIST.some(t => t.slug === initialTemplate)) setSelected(initialTemplate);
   }, [open, initialTemplate]);
 
   function getTitle() {
@@ -119,7 +119,7 @@ export function NewResumeDialog({
         </>
       }
     >
-      <div className="grid gap-4 sm:grid-cols-[1fr_240px]">
+      <div className="grid min-w-0 gap-4 sm:grid-cols-[minmax(0,1fr)_210px]">
         <div className="space-y-1.5">
           {TEMPLATE_LIST.map((tpl) => (
             <button
@@ -177,8 +177,8 @@ export function NewResumeDialog({
           </div>
         </div>
 
-        <div>
-          <ResumePreviewFrame templateSlug={selectedTpl.slug} chrome={false} scale={0.22} />
+        <div className="mx-auto min-w-0 rounded-(--radius) bg-[var(--surface-2)] p-3 sm:mx-0">
+          <ResumePreviewFrame templateSlug={selectedTpl.slug} chrome={false} scale={0.22} className="workspace-sheet mx-auto" />
           <p className="mt-2 line-clamp-2 text-[11px] leading-relaxed text-[var(--muted)]">
             {selectedTpl.description}
           </p>
