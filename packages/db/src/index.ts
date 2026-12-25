@@ -1,3 +1,3 @@
-export { db, schema, type Db } from "./client";
+export { db, client } from "./client";
 export * from "./queries";
-export * from "./schema";
+export { ACTIVE_RESUME_LIMIT } from "./limits";

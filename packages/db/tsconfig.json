@@ -1,4 +1,4 @@
 {
   "extends": "@airesume/config/tsconfig.react.json",
-  "include": ["src/**/*.ts", "drizzle.config.ts"]
+  "include": ["src/index.ts", "src/setup.ts"]
 }

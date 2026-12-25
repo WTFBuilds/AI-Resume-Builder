@@ -6,7 +6,7 @@ import type { ResumeConfig } from "../schema";
 
 export const PAGE_SIZES = {
   letter: { w: 8.5, h: 11, css: "Letter" },
-  a4: { w: 8.27, h: 11.69, css: "A4" },
+  a4: { w: 210 / 25.4, h: 297 / 25.4, css: "A4" },
 } as const;
 
 export const FONT_STACKS = {
@@ -78,19 +78,29 @@ ${fontFaceCss()}
 html, body { background: #fff; }
 body {
   font-family: ${font};
-  font-size: ${metrics.fs};
-  line-height: ${metrics.lh};
+  --base-font: ${metrics.fs};
+  --base-leading: ${metrics.lh};
+  --base-pad: ${metrics.pad};
+  --pad: min(var(--base-pad), var(--fit-pad, var(--base-pad)));
+  --spacing: 1;
+  font-size: min(var(--base-font), var(--fit-font, var(--base-font)));
+  line-height: min(var(--base-leading), var(--fit-leading, var(--base-leading)));
+  overflow-wrap: anywhere;
   color: #1a1a1a;
   -webkit-print-color-adjust: exact;
   print-color-adjust: exact;
 }
 .page {
   width: ${page.w}in;
-  min-height: ${page.h}in;
-  padding: ${metrics.pad};
+  /* Leave room for Chromium's fractional print rounding. The sheet stays full size. */
+  min-height: calc(${page.h}in - 2px);
+  padding: var(--pad);
   background: #fff;
 }
+.page .section:last-child, .side .block:last-child { margin-bottom: 0; }
+.page .row > *, .page .main, .page .side { min-width: 0; }
+.page .entry .right { white-space: normal; flex-shrink: 0; max-width: 45%; text-align: right; }
 ul { list-style: disc; }
-li { margin-top: 0.22em; }
+li { margin-top: calc(0.22em * var(--bullet-spacing, 1)); }
 `;
 }

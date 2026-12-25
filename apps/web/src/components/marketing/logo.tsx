@@ -1,33 +1,39 @@
 import Link from "next/link";
-import { cn } from "@airesume/ui";
+
+export function BrandMark({ className = "size-8" }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">
+      <path d="M4 1h13v3h3v3h3v14a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V3a2 2 0 0 1 2-2ZM16 2v6h6V6h-4V2ZM17 10h4.4v10H16V10ZM6 7v2h8V7Zm0 5v2h9v-2Zm0 5v2h6v-2Z" fillRule="evenodd"/>
+      <rect x="17" y="11" width="3.4" height="3.4" rx=".7" fill="var(--accent)"/>
+      <rect x="17" y="15.7" width="3.4" height="3.4" rx=".7" fill="var(--accent)"/>
+    </svg>
+  );
+}
+
+export function Wordmark({ className = "" }: { className?: string }) {
+  return (
+    <span className={`brand-type ${className}`}>AI<span>Resume</span></span>
+  );
+}
 
 export function Logo({ href = "/", compact = false }: { href?: string; compact?: boolean }) {
   return (
-    <Link href={href} className="inline-flex items-center gap-2 outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/40 rounded-(--radius-sm)">
-      <span className="flex size-6 items-center justify-center rounded-(--radius-sm) bg-[var(--accent)]">
-        <svg viewBox="0 0 32 32" className="size-4" aria-hidden>
-          <path
-            d="M8 8h16M8 13h16M8 18h9M8 23h12M8 28h7"
-            stroke="#fff"
-            strokeWidth="3"
-            strokeLinecap="round"
-            transform="scale(1) translate(0, -2)"
-          />
-        </svg>
-      </span>
-      {!compact ? (
-        <span className="text-[17px] font-bold tracking-tight text-[var(--ink)]">
-          AI<span className="text-[var(--accent)]">Resume</span>
-        </span>
-      ) : null}
+    <Link href={href} aria-label="AIResume home" className="brand-logo">
+      <BrandMark />
+      {!compact && <Wordmark />}
     </Link>
   );
 }
 
-export function Wordmark({ className }: { className?: string }) {
+export function LaunchCredits() {
   return (
-    <span className={cn("text-[17px] font-bold tracking-tight", className)}>
-      AI<span className="text-[var(--accent)]">Resume</span>
-    </span>
+    <div className="launch-credits">
+      <div><span>Launched in</span>{" "}<strong className="maker">
+        <img aria-hidden="true" alt="" src="/brand/wtfbuilds.svg" width="30" height="30" />
+        <b>wtf</b>builds
+      </strong></div>
+      <i aria-hidden="true" />
+      <div><span>Supported by</span>{" "}<strong className="supporter">INVERTISPREP</strong></div>
+    </div>
   );
 }

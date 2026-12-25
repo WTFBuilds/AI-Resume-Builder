@@ -26,19 +26,19 @@ function MinimalDocument({ data, config }: TemplateProps) {
 
   const css = `
 ${baseCss({ page, font: resolveFont(config, "sans"), metrics, accent: "#111111" })}
-.header { margin-bottom: 1.3em; }
+.header { margin-bottom: calc(1.3em * var(--spacing)); }
 .header h1 { font-size: 1.5em; font-weight: 700; }
 .contact { margin-top: 0.35em; font-size: 0.92em; color: #222; }
 .contact .sep { margin: 0 0.45em; }
-.section { margin-bottom: 1.15em; }
+.section { margin-bottom: calc(1.15em * var(--spacing)); }
 .section > h2 {
   font-size: 0.95em;
   text-transform: uppercase;
   letter-spacing: 0.06em;
   font-weight: 700;
-  margin-bottom: 0.6em;
+  margin-bottom: calc(0.6em * var(--spacing));
 }
-.entry { margin-bottom: 0.85em; }
+.entry { margin-bottom: calc(0.85em * var(--spacing)); }
 .entry:last-child { margin-bottom: 0; }
 .row { display: flex; justify-content: space-between; align-items: baseline; gap: 1em; }
 .entry .title { font-weight: 700; }

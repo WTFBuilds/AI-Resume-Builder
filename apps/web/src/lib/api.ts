@@ -41,6 +41,7 @@ export function handleApiError(err: unknown): NextResponse {
         updatedAt: err.current.updatedAt.toISOString(),
         resume: {
           title: err.current.title,
+          templateId: err.current.templateId,
           data: err.current.data,
           config: err.current.config,
         },

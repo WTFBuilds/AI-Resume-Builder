@@ -80,7 +80,7 @@ export function ShareDialog({ resumeId, onClose }: { resumeId: string; onClose: 
           <div className="flex items-center gap-2">
             <Link2 className="size-4 text-[var(--accent)]" />
             <div>
-              <h2 className="text-sm font-semibold text-[var(--ink)]">Share</h2>
+              <h2 className="display-type text-base font-bold text-[var(--ink)]">Share</h2>
               <p className="text-xs text-[var(--muted)]">View-only link — visitors can read but not edit</p>
             </div>
           </div>

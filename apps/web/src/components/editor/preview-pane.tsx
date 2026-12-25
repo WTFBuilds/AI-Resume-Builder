@@ -1,14 +1,13 @@
 "use client";
 
-import { Download, Loader2, Minus, Plus, RotateCcw } from "lucide-react";
+import { Download, Loader2, Minus, Plus, Scan } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { fitResume, PAGE_SIZES, type PageFit } from "@airesume/templates";
 import { renderResumeHtml } from "@airesume/templates/render";
+import { toast } from "sonner";
 import { Button } from "@airesume/ui";
 import type { EditorStoreApi } from "./store";
 import { useEditor } from "./store";
-
-const PAGE_W = 816; // 8.5in @96dpi — A4 is 794, close enough for fit-width
-const PAGE_H = 1056;
 
 export function PreviewPane({ store }: { store: EditorStoreApi }) {
   const data = useEditor(store, (s) => s.data);
@@ -16,19 +15,21 @@ export function PreviewPane({ store }: { store: EditorStoreApi }) {
   const templateId = useEditor(store, (s) => s.templateId);
   const resumeId = useEditor(store, (s) => s.resumeId);
 
-  const [zoom, setZoom] = useState(1);
-  const [fitWidth, setFitWidth] = useState(0);
+  const [zoomSteps, setZoomSteps] = useState(0);
+  const [viewport, setViewport] = useState({ width: 0, height: 0 });
+  const [measured, setMeasured] = useState<{ html: string; layout: PageFit } | null>(null);
+  const [fitError, setFitError] = useState(false);
   const [html, setHtml] = useState("");
   const [downloading, setDownloading] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
   const htmlTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // fit-to-width
   useEffect(() => {
     const el = wrapRef.current;
     if (!el) return;
     const ro = new ResizeObserver((entries) => {
-      setFitWidth(entries[0]?.contentRect.width ?? 0);
+      const { width, height } = entries[0].contentRect;
+      setViewport({ width, height });
     });
     ro.observe(el);
     return () => ro.disconnect();
@@ -48,38 +49,77 @@ export function PreviewPane({ store }: { store: EditorStoreApi }) {
     };
   }, [targetHtml]);
 
-  useEffect(
-    () => () => {},
-    [],
-  );
+  const page = PAGE_SIZES[config.pageSize];
+  const pageWidth = page.w * 96;
+  const pageHeight = page.h * 96;
 
-  const scale = fitWidth > 0 ? (fitWidth / PAGE_W) * zoom : 0.5;
+  const layout = measured?.html === targetHtml ? measured.layout : null;
+  const overflow = !!layout && (layout.overflowLines > 0 || layout.horizontalOverflow);
+  const paperHeight = Math.max(pageHeight, measured?.layout.height ?? 0);
+  const fit = Math.min(viewport.width / pageWidth, viewport.height / paperHeight);
+  const scale = fit * (1 + zoomSteps / 10);
 
-  /** Synchronous render: the web route streams the worker's PDF. */
-  function downloadPdf() {
-    if (downloading) return;
+  async function measurePaper(frame: HTMLIFrameElement) {
+    const doc = frame.contentDocument;
+    if (!doc?.querySelector(".page")) return;
+    try {
+      const result = await fitResume(doc);
+      if (frame.contentDocument !== doc || !frame.isConnected) return;
+      setMeasured({ html, layout: result });
+      setFitError(false);
+    } catch {
+      if (frame.contentDocument === doc && frame.isConnected) setFitError(true);
+    }
+  }
+
+  async function downloadPdf() {
+    if (downloading || !layout || overflow || fitError) return;
     setDownloading(true);
     try {
-      store.getState().flush();
-      window.location.href = `/api/resumes/${resumeId}/pdf`;
+      await store.getState().flush();
+      const { saveState, updatedAt } = store.getState();
+      if (saveState !== "saved") {
+        toast.error("Resolve unsaved changes before downloading.");
+        return;
+      }
+      const current = store.getState();
+      if (current.data !== data || current.config !== config || current.templateId !== templateId) {
+        toast.error("Preview is updating. Try downloading once it settles.");
+        return;
+      }
+      const res = await fetch(`/api/resumes/${resumeId}/pdf?revision=${encodeURIComponent(updatedAt)}&fit=${layout.signature}`);
+      if (!res.ok) {
+        const body = await res.json().catch(() => null);
+        toast.error(body?.error ?? "Could not render PDF. Try again.");
+        return;
+      }
+      if (res.headers.get("content-type") !== "application/pdf") throw new Error("Unexpected response");
+      const url = URL.createObjectURL(await res.blob());
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `airesume-${resumeId}.pdf`;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 30000);
+    } catch {
+      toast.error("Download failed. Check your connection and try again.");
     } finally {
-      // navigation keeps this page alive; re-enable after a grace period
-      setTimeout(() => setDownloading(false), 6000);
+      setDownloading(false);
     }
   }
 
   return (
-    <div className="flex h-full min-w-0 flex-1 flex-col bg-[var(--surface-2)]">
-      <div className="flex items-center justify-between gap-2 border-b border-[var(--line)] bg-[var(--surface)] px-3 py-2">
-        <span className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[var(--muted)]">
-          Live preview
+    <div className="print-desk @container flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden border-l border-[var(--line)] bg-[var(--surface-2)]">
+      <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[var(--line)] bg-[var(--surface)] px-3 py-2">
+        <span className="hidden @[440px]:inline text-[10px] font-semibold uppercase tracking-[0.12em] text-[var(--muted)]">
+          {layout?.step && !overflow ? "Auto-fit · 1 page" : "Live preview"}
         </span>
-        <div className="flex items-center gap-1">
+        <div className="flex flex-1 items-center justify-end gap-1">
           <Button
             variant="ghost"
             size="icon-sm"
             aria-label="Zoom out"
-            onClick={() => setZoom((z) => Math.max(0.5, z - 0.1))}
+            disabled={zoomSteps <= -5}
+            onClick={() => setZoomSteps((steps) => steps - 1)}
           >
             <Minus />
           </Button>
@@ -90,44 +130,67 @@ export function PreviewPane({ store }: { store: EditorStoreApi }) {
             variant="ghost"
             size="icon-sm"
             aria-label="Zoom in"
-            onClick={() => setZoom((z) => Math.min(2, z + 0.1))}
+            disabled={zoomSteps >= 10}
+            onClick={() => setZoomSteps((steps) => steps + 1)}
           >
             <Plus />
           </Button>
           <Button
             variant="ghost"
             size="icon-sm"
-            aria-label="Reset zoom"
-            onClick={() => setZoom(1)}
+            aria-label="Fit entire page"
+            title="Fit entire page"
+            onClick={() => setZoomSteps(0)}
           >
-            <RotateCcw />
+            <Scan />
           </Button>
-          <Button size="sm" onClick={downloadPdf} disabled={downloading} className="ml-1">
+          <Button size="sm" onClick={downloadPdf} disabled={downloading || !layout || overflow || fitError} className="ml-auto @[440px]:ml-2">
             {downloading ? <Loader2 className="animate-spin" /> : <Download />}
-            {downloading ? "Rendering…" : "Download PDF"}
+            <span className="hidden @[340px]:inline">{downloading ? "Rendering…" : "Download PDF"}</span>
+            <span className="@[340px]:hidden">PDF</span>
           </Button>
         </div>
       </div>
-      <div ref={wrapRef} className="flex-1 overflow-auto p-6">
-        {html ? (
-          <iframe
-            title="Resume preview"
-            srcDoc={html}
-            sandbox="allow-same-origin"
-            className="mx-auto block bg-white shadow-(--shadow-lg)"
-            style={{
-              width: PAGE_W,
-              height: PAGE_H,
-              border: 0,
-              transform: `scale(${scale})`,
-              transformOrigin: "top center",
-            }}
-          />
-        ) : (
-          <div className="flex h-full items-center justify-center">
-            <Loader2 className="size-5 animate-spin text-[var(--muted)]" />
+      {fitError || (layout && overflow) ? (
+        <p role="alert" className="shrink-0 border-b border-[var(--line)] bg-[var(--warning-soft)] px-3 py-2 text-xs text-[var(--warning)]">
+          {fitError ? "Unable to measure the page. Reload before downloading."
+            : layout?.horizontalOverflow ? "Text is wider than the page. Shorten long links or dates to export."
+            : `About ${layout?.overflowLines} ${layout?.overflowLines === 1 ? "line" : "lines"} over one page. Trim content until it fits above the red line.`}
+        </p>
+      ) : null}
+      <div className="desk-pad min-h-0 flex-1 overflow-hidden p-3 sm:p-4">
+        <div
+          ref={wrapRef}
+          className={zoomSteps > 0 ? "h-full overflow-auto overscroll-contain" : "h-full overflow-clip"}
+        >
+          <div className="flex min-h-full w-fit min-w-full">
+            {html && scale > 0 ? (
+              <div
+                className="workspace-paper relative m-auto shrink-0 overflow-clip bg-white shadow-(--shadow-lg)"
+                style={{ width: pageWidth * scale, height: paperHeight * scale }}
+              >
+                <iframe
+                  title="Resume preview"
+                  srcDoc={html}
+                  sandbox="allow-same-origin"
+                  tabIndex={-1}
+                  onLoad={(event) => void measurePaper(event.currentTarget)}
+                  className="pointer-events-none absolute left-0 top-0 origin-top-left border-0"
+                  style={{ width: pageWidth, height: paperHeight, transform: `scale(${scale})` }}
+                />
+                {layout && layout.overflowLines > 0 && (
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-x-0 bottom-0 border-t-2 border-dashed border-red-500 bg-red-500/10"
+                    style={{ top: layout.boundary * scale }}
+                  />
+                )}
+              </div>
+            ) : (
+              <Loader2 className="m-auto size-5 animate-spin text-[var(--muted)]" />
+            )}
           </div>
-        )}
+        </div>
       </div>
     </div>
   );

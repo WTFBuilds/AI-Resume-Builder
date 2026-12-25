@@ -24,32 +24,31 @@ function CompactDocument({ data, config }: TemplateProps) {
 ${baseCss({ page, font: resolveFont(config, "sans"), metrics, accent })}
 .page { padding: 0; display: flex; align-items: stretch; }
 .side {
-  width: 33%;
-  min-height: ${page.h}in;
+  flex: 0 0 33%;
   background: #f3f5f4;
   border-right: 1px solid #e2e7e4;
-  padding: ${metrics.pad};
-  padding-top: calc(${metrics.pad} + 0.15in);
+  padding: var(--pad);
+  padding-top: calc(var(--pad) + 0.15in);
 }
-.main { flex: 1; padding: ${metrics.pad}; padding-top: calc(${metrics.pad} + 0.15in); }
+.main { flex: 1; padding: var(--pad); padding-top: calc(var(--pad) + 0.15in); }
 .side h2, .main h2 {
   font-size: 0.8em;
   text-transform: uppercase;
   letter-spacing: 0.15em;
   font-weight: 700;
   color: ${accent};
-  margin-bottom: 0.6em;
+  margin-bottom: calc(0.6em * var(--spacing));
 }
-.side .block { margin-bottom: 1.3em; }
-.side .item { margin-bottom: 0.45em; font-size: 0.92em; }
+.side .block { margin-bottom: calc(1.3em * var(--spacing)); }
+.side .item { margin-bottom: calc(0.45em * var(--spacing)); font-size: 0.92em; }
 .side .item b { font-weight: 650; }
 .side ul { padding-left: 1.2em; font-size: 0.92em; }
 .side ul li::marker { color: ${accent}; }
 .main .header h1 { font-size: 1.8em; font-weight: 750; }
 .main .header .label { color: ${accent}; font-weight: 600; margin-top: 0.15em; }
-.main .header { margin-bottom: 1.2em; }
-.section { margin-bottom: 1.25em; }
-.entry { margin-bottom: 0.9em; }
+.main .header { margin-bottom: calc(1.2em * var(--spacing)); }
+.section { margin-bottom: calc(1.25em * var(--spacing)); }
+.entry { margin-bottom: calc(0.9em * var(--spacing)); }
 .entry:last-child { margin-bottom: 0; }
 .row { display: flex; justify-content: space-between; align-items: baseline; gap: 0.8em; }
 .entry .title { font-weight: 700; }

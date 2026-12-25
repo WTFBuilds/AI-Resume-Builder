@@ -5,3 +5,6 @@ export * from "./schema";
 export * from "./types";
 export { TEMPLATES, TEMPLATE_LIST, getTemplate } from "./registry";
 export { SAMPLE_DATA, SAMPLE_CONFIG } from "./sample";
+
+export { PAGE_SIZES } from "./templates/shared";
+export { fitResume, type PageFit } from "./fit";

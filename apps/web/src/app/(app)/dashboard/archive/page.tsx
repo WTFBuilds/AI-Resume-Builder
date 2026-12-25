@@ -18,8 +18,9 @@ export default async function ArchivePage() {
   }));
 
   return (
-    <main className="mx-auto w-full max-w-4xl px-4 pb-16 pt-20 md:px-8 md:pt-10">
-      <h1 className="text-xl font-bold tracking-tight text-[var(--ink)]">Archive</h1>
+    <main className="workspace-main mx-auto w-full max-w-4xl px-4 pb-16 pt-20 md:px-8 md:pt-10">
+      <span className="brand-label workspace-title">Workspace</span>
+      <h1>Archive</h1>
       <p className="mb-6 mt-1 text-sm text-[var(--ink-2)]">
         Archived resumes don&apos;t appear in “All resumes” — nothing is ever deleted here.
       </p>

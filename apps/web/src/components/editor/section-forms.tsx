@@ -1,5 +1,7 @@
 "use client";
 
+import { useId } from "react";
+
 import { ChevronDown, ChevronUp, Copy, GripVertical, Plus, Trash2 } from "lucide-react";
 import {
   DndContext,
@@ -102,6 +104,7 @@ function SortableList<T extends { id: string }>({
   renderItem: (item: T) => React.ReactNode;
   className?: string;
 }) {
+  const dragId = useId();
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
@@ -117,7 +120,7 @@ function SortableList<T extends { id: string }>({
   }
 
   return (
-    <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
+    <DndContext id={dragId} sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
       <SortableContext items={items.map((i) => i.id)} strategy={verticalListSortingStrategy}>
         <div className={className}>
           {items.map((item) => (

@@ -1,75 +1,49 @@
-#!/usr/bin/env node
-/**
- * One-time local setup for AIResume:
- *   1. creates .env from .env.example (with a generated auth secret)
- *   2. symlinks apps/web/.env and apps/worker/.env → repo-root .env
- *      (Next.js and the worker each read env files from their own cwd)
- *   3. prints the remaining manual steps (Postgres, Redis, schema)
- *
- * Run from the repo root:   pnpm setup
- */
-import { existsSync, symlinkSync, unlinkSync, writeFileSync, readFileSync, copyFileSync } from "node:fs";
 import { randomBytes } from "node:crypto";
-import path from "node:path";
+import { readFileSync, writeFileSync } from "node:fs";
+import { parseEnv } from "node:util";
 
-const root = process.cwd();
+const envPath = new URL("../apps/web/.env.local", import.meta.url);
 
-if (!existsSync(path.join(root, "pnpm-workspace.yaml"))) {
-  console.error("✗ Run this script from the repository root (pnpm-workspace.yaml not found).");
-  process.exit(1);
-}
-
-console.log("AIResume local setup\n────────────────────");
-
-/* 1 ─ .env */
-const envPath = path.join(root, ".env");
-if (existsSync(envPath)) {
-  console.log("✓ .env already exists — left untouched");
-} else {
-  if (!existsSync(path.join(root, ".env.example"))) {
-    console.error("✗ .env.example missing — cannot create .env");
-    process.exit(1);
-  }
-  let content = readFileSync(path.join(root, ".env.example"), "utf8");
-  const secret = randomBytes(32).toString("base64");
-  content = content.replace(/BETTER_AUTH_SECRET=.*/, `BETTER_AUTH_SECRET=${secret}`);
-  writeFileSync(envPath, content);
-  console.log("✓ created .env from .env.example (generated BETTER_AUTH_SECRET)");
-}
-
-/* 2 ─ env symlinks for apps (Next + worker read env from their own cwd) */
-for (const app of ["web", "worker"]) {
-  const link = path.join(root, "apps", app, ".env");
-  if (existsSync(link)) {
-    console.log(`✓ apps/${app}/.env already exists`);
-    continue;
-  }
+if (process.argv[2] === "--google") {
+  const raw = readFileSync(envPath, "utf8");
+  const env = parseEnv(raw);
+  let web;
   try {
-    symlinkSync(path.join("..", "..", ".env"), link);
-    console.log(`✓ linked apps/${app}/.env → .env`);
-  } catch (err) {
-    // filesystems without symlink support (Windows FAT) — fall back to a copy
-    copyFileSync(envPath, link);
-    console.log(`✓ copied .env → apps/${app}/.env (symlinks unsupported here)`);
+    web = JSON.parse(readFileSync(process.argv[3], "utf8")).web;
+  } catch {
+    throw Error("Provide a Google OAuth web client JSON file");
   }
+  if (!/^[a-zA-Z0-9_-]+\.apps\.googleusercontent\.com$/.test(web?.client_id ?? "") ||
+      !/^[a-zA-Z0-9_.-]+$/.test(web?.client_secret ?? "")) {
+    throw Error("Invalid Google web client credentials");
+  }
+  const callback = new URL("/api/auth/callback/google", env.BETTER_AUTH_URL).href;
+  if (!web.redirect_uris?.includes(callback)) throw Error("Register the callback " + callback);
+  const credentials = { GOOGLE_CLIENT_ID: web.client_id, GOOGLE_CLIENT_SECRET: web.client_secret };
+  let updated = raw;
+  for (const [key, value] of Object.entries(credentials)) {
+    if (env[key] && env[key] !== value) throw Error(key + " is already configured");
+    const field = new RegExp("^" + key + "=.*$", "m");
+    if (!field.test(updated)) throw Error("Missing " + key + " in apps/web/.env.local");
+    updated = updated.replace(field, key + "=" + value);
+  }
+  if (updated !== raw) writeFileSync(envPath, updated, { mode: 0o600 });
+  console.log("Google OAuth configured for " + callback);
+  process.exit(0);
 }
 
-/* 3 ─ next steps */
-console.log(`
-Next steps:
-
-  1. Make sure PostgreSQL and Redis are running (see README §5–6):
-       docker compose up -d            # easiest — or native installs
-
-  2. If you use docker compose, set in .env:
-       DATABASE_URL=postgres://airesume:airesume@localhost:5432/airesume_dev
-
-  3. Apply the schema and seed the templates:
-       pnpm db:push
-       pnpm db:seed
-
-  4. Start the app:
-       pnpm dev                        # web on http://localhost:3000 + worker
-
-Full guide: README.md
-`);
+const settings = parseEnv(readFileSync(new URL("../.env.example", import.meta.url), "utf8"));
+if (process.argv[2]) {
+  const atlas = parseEnv(readFileSync(process.argv[2], "utf8"));
+  if (!atlas.MONGODB_URI?.startsWith("mongodb+srv://")) throw Error("Expected an Atlas URI");
+  settings.MONGODB_URI = atlas.MONGODB_URI;
+}
+settings.BETTER_AUTH_SECRET = randomBytes(32).toString("hex");
+// Next expands $ references even inside quoted values.
+const lines = Object.entries(settings).map(([key, value]) =>
+  key + "=" + value.replaceAll("$", "\\$"),
+);
+writeFileSync(envPath, lines.join("\n") + "\n", {
+  flag: "wx", mode: 0o600,
+});
+console.log("Created apps/web/.env.local. Run pnpm db:setup, then pnpm dev.");

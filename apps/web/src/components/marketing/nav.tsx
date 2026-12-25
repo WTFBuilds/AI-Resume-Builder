@@ -1,101 +1,42 @@
 "use client";
 
-import { Menu, X } from "lucide-react";
+import { ArrowUpRight, Menu, X } from "lucide-react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useState } from "react";
-import { Button } from "@airesume/ui";
 import { Logo } from "./logo";
 
-const LINKS = [
-  { href: "/features", label: "Features" },
+const links = [
   { href: "/templates", label: "Templates" },
+  { href: "/features", label: "Features" },
   { href: "/pricing", label: "Pricing" },
+  { href: "/#faq", label: "FAQ" },
 ];
 
 export function MarketingNav({ signedIn }: { signedIn: boolean }) {
   const [open, setOpen] = useState(false);
-
+  const path = usePathname();
   return (
-    <header className="sticky top-0 z-40 border-b border-[var(--line)] bg-[var(--canvas)]/90 backdrop-blur-sm">
-      <div className="mx-auto flex h-14 max-w-6xl items-center justify-between px-4 sm:px-6">
-        <div className="flex items-center gap-8">
-          <Logo />
-          <nav className="hidden items-center gap-1 md:flex">
-            {LINKS.map((l) => (
-              <Link
-                key={l.href}
-                href={l.href}
-                className="rounded-(--radius-sm) px-3 py-1.5 text-sm text-[var(--ink-2)] transition-colors hover:bg-[var(--surface-2)] hover:text-[var(--ink)]"
-              >
-                {l.label}
-              </Link>
-            ))}
-          </nav>
-        </div>
-        <div className="hidden items-center gap-2 md:flex">
-          {signedIn ? (
-            <Button size="sm" onClick={() => (window.location.href = "/dashboard")}>
-              Open dashboard
-            </Button>
-          ) : (
-            <>
-              <Link
-                href="/sign-in"
-                className="rounded-(--radius-sm) px-3 py-1.5 text-sm font-medium text-[var(--ink-2)] transition-colors hover:bg-[var(--surface-2)] hover:text-[var(--ink)]"
-              >
-                Sign in
-              </Link>
-              <Link href="/sign-up">
-                <Button size="sm">Get started</Button>
-              </Link>
-            </>
-          )}
-        </div>
-        <button
-          type="button"
-          className="rounded-(--radius-sm) p-2 text-[var(--ink-2)] hover:bg-[var(--surface-2)] md:hidden"
-          aria-label="Toggle menu"
-          onClick={() => setOpen((v) => !v)}
-        >
-          {open ? <X className="size-5" /> : <Menu className="size-5" />}
-        </button>
-      </div>
-      {open ? (
-        <nav className="border-t border-[var(--line)] bg-[var(--surface)] px-4 py-3 md:hidden">
-          {LINKS.map((l) => (
-            <Link
-              key={l.href}
-              href={l.href}
-              onClick={() => setOpen(false)}
-              className="block rounded-(--radius-sm) px-3 py-2.5 text-sm text-[var(--ink-2)] hover:bg-[var(--surface-2)] hover:text-[var(--ink)]"
-            >
-              {l.label}
-            </Link>
+    <header className="site-nav" onKeyDown={e => { if (e.key === "Escape") setOpen(false); }}>
+      <div className="shell nav-row" onClick={e => { if ((e.target as Element).closest("a")) setOpen(false); }}>
+        <Logo />
+        <nav id="main-links" aria-label="Main" data-open={open}>
+          {links.map(({ href, label }) => (
+            <Link key={href} href={href} aria-current={path === href ? "page" : undefined}>{label}</Link>
           ))}
-          <div className="mt-2 flex gap-2 border-t border-[var(--line)] pt-3">
-            {signedIn ? (
-              <Link href="/dashboard" className="w-full">
-                <Button size="sm" className="w-full">
-                  Open dashboard
-                </Button>
-              </Link>
-            ) : (
-              <>
-                <Link href="/sign-in" className="flex-1">
-                  <Button variant="secondary" size="sm" className="w-full">
-                    Sign in
-                  </Button>
-                </Link>
-                <Link href="/sign-up" className="flex-1">
-                  <Button size="sm" className="w-full">
-                    Get started
-                  </Button>
-                </Link>
-              </>
-            )}
-          </div>
+          {!signedIn && <Link href="/sign-in" className="md:hidden">Sign in</Link>}
         </nav>
-      ) : null}
+        <div className="nav-actions">
+          {!signedIn && <Link href="/sign-in" className="hidden md:inline">Sign in</Link>}
+          <Link className="brand-cta small" href={signedIn ? "/dashboard" : "/sign-up"}>
+            {signedIn ? "Dashboard" : "Start free"} <ArrowUpRight size={16} />
+          </Link>
+          <button className="p-1 md:hidden" type="button" aria-controls="main-links"
+            aria-label="Toggle navigation" aria-expanded={open} onClick={() => setOpen(!open)}>
+            {open ? <X /> : <Menu />}
+          </button>
+        </div>
+      </div>
     </header>
   );
 }

@@ -1,3 +1,4 @@
+import { Logo } from "@/components/marketing/logo";
 import { getActiveShareByToken } from "@airesume/db";
 import { ResumeConfigSchema, ResumeDataSchema } from "@airesume/templates";
 import type { Metadata } from "next";
@@ -44,13 +45,9 @@ export default async function SharePage({ params }: SharePageProps) {
 
   return (
     <div className="min-h-dvh bg-[var(--canvas)]">
-      <header className="flex items-center justify-between border-b border-[var(--line)] bg-[var(--surface)] px-4 py-3">
-        <a href="/" className="text-[15px] font-bold tracking-tight text-[var(--ink)]">
-          AI<span className="text-[var(--accent)]">Resume</span>
-        </a>
-        <p className="text-xs text-[var(--muted)]">
-          Shared read-only · created with AIResume
-        </p>
+      <header data-app-chrome className="flex items-center justify-between border-b border-[var(--line)] bg-[var(--surface)] px-4 py-3">
+        <Logo />
+        <p className="brand-label text-[var(--muted)]">Read only</p>
       </header>
       <ShareView data={data} config={config} templateId={resume.templateId} />
     </div>

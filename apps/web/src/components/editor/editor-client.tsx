@@ -12,9 +12,11 @@ import {
   Share2,
   Sparkles,
   TriangleAlert,
+  SlidersHorizontal,
   Undo2,
 } from "lucide-react";
-import Link from "next/link";
+import { BrandMark } from "@/components/marketing/logo";
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button, Select } from "@airesume/ui";
@@ -41,6 +43,7 @@ export function EditorClient({
   doc: EditorDoc;
   updatedAt: string;
 }) {
+  const router = useRouter();
   const storeRef = useRef(createEditorStore({ resumeId, doc, updatedAt }));
   const store = storeRef.current;
 
@@ -57,6 +60,7 @@ export function EditorClient({
 
   const [activeKey, setActiveKey] = useState("basics");
   const [mobileTab, setMobileTab] = useState<"edit" | "preview">("edit");
+  const [optionsOpen, setOptionsOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
 
@@ -91,6 +95,54 @@ export function EditorClient({
 
   const ordered = resolveSectionOrder(data, config);
 
+  const formatControls = (
+    <>
+      <Select
+        value={templateId}
+        onChange={(e) => store.getState().setTemplate(e.target.value)}
+        className="h-8 w-40 text-xs"
+        aria-label="Template"
+      >
+        {TEMPLATE_LIST.map((t) => (
+          <option key={t.slug} value={t.slug}>
+            {t.name}
+          </option>
+        ))}
+      </Select>
+      <Select
+        value={config.font}
+        onChange={(e) => store.getState().patchConfig({ font: e.target.value as typeof config.font })}
+        className="h-8 w-36 text-xs"
+        aria-label="Font"
+      >
+        <option value="template">Template font</option>
+        <option value="sans">Sans</option>
+        <option value="serif">Serif</option>
+      </Select>
+      <Select
+        value={config.density}
+        onChange={(e) =>
+          store.getState().patchConfig({ density: e.target.value as typeof config.density })
+        }
+        className="h-8 w-28 text-xs"
+        aria-label="Density"
+      >
+        <option value="compact">Compact</option>
+        <option value="normal">Normal</option>
+        <option value="relaxed">Relaxed</option>
+      </Select>
+      <label className="flex items-center gap-1" title="Accent color">
+        <input
+          type="color"
+              aria-label="Resume accent color"
+          value={config.accent}
+          onChange={(e) => store.getState().patchConfig({ accent: e.target.value })}
+          className="size-7 cursor-pointer rounded-(--radius-sm) border border-[var(--line)] bg-[var(--surface)] p-0.5"
+        />
+      </label>
+    </>
+  );
+
   function selectSection(key: string) {
     setActiveKey(key);
     setMobileTab("edit");
@@ -114,16 +166,22 @@ export function EditorClient({
     data.experience.length === 0;
 
   return (
-    <div className="flex h-dvh flex-col overflow-hidden bg-[var(--canvas)]">
+    <div className="resume-workspace flex h-dvh flex-col overflow-hidden bg-[var(--canvas)]">
       {/* top bar */}
-      <header className="flex h-12 shrink-0 items-center gap-2 border-b border-[var(--line)] bg-[var(--surface)] px-3">
-        <Link
-          href="/dashboard"
-          className="rounded-(--radius-sm) p-1.5 text-[var(--ink-2)] hover:bg-[var(--surface-2)] hover:text-[var(--ink)]"
+      <header className="editor-topbar flex h-[54px] shrink-0 items-center gap-2 border-b border-[var(--line)] bg-[var(--surface)] px-3">
+        <button
+          type="button"
+          onClick={async () => {
+            await store.getState().flush();
+            if (store.getState().saveState === "saved") router.push("/dashboard");
+            else toast.error("Resolve unsaved changes before leaving the editor.");
+          }}
+          className="editor-back flex shrink-0 items-center gap-2 rounded-(--radius-sm) p-1.5 text-[var(--ink-2)] hover:bg-[var(--surface-2)] hover:text-[var(--ink)]"
           aria-label="Back to dashboard"
         >
           <ArrowLeft className="size-4" />
-        </Link>
+          <BrandMark className="hidden size-6 text-[var(--ink)] lg:block"/>
+        </button>
         <input
           value={title}
           onChange={(e) => store.getState().setTitle(e.target.value)}
@@ -155,51 +213,13 @@ export function EditorClient({
         </div>
 
         <div className="ml-auto flex items-center gap-1.5">
-          {/* document options — desktop only; mobile lives in preview bar */}
-          <div className="hidden items-center gap-1.5 xl:flex">
-            <Select
-              value={templateId}
-              onChange={(e) => store.getState().setTemplate(e.target.value)}
-              className="h-8 w-32 text-xs"
-              aria-label="Template"
-            >
-              {TEMPLATE_LIST.map((t) => (
-                <option key={t.slug} value={t.slug}>
-                  {t.name}
-                </option>
-              ))}
-            </Select>
-            <Select
-              value={config.font}
-              onChange={(e) => store.getState().patchConfig({ font: e.target.value as typeof config.font })}
-              className="h-8 w-28 text-xs"
-              aria-label="Font"
-            >
-              <option value="template">Template font</option>
-              <option value="sans">Sans</option>
-              <option value="serif">Serif</option>
-            </Select>
-            <Select
-              value={config.density}
-              onChange={(e) =>
-                store.getState().patchConfig({ density: e.target.value as typeof config.density })
-              }
-              className="h-8 w-28 text-xs"
-              aria-label="Density"
-            >
-              <option value="compact">Compact</option>
-              <option value="normal">Normal</option>
-              <option value="relaxed">Relaxed</option>
-            </Select>
-            <label className="flex items-center gap-1" title="Accent color">
-              <input
-                type="color"
-                value={config.accent}
-                onChange={(e) => store.getState().patchConfig({ accent: e.target.value })}
-                className="size-7 cursor-pointer rounded-(--radius-sm) border border-[var(--line)] bg-[var(--surface)] p-0.5"
-              />
-            </label>
-          </div>
+
+          <div className="hidden items-center gap-1.5 xl:flex">{formatControls}</div>
+          <Button type="button" size="icon-sm" variant={optionsOpen ? "soft" : "ghost"}
+            aria-label="Document options" aria-controls="resume-options" aria-expanded={optionsOpen}
+            className="xl:hidden" onClick={() => setOptionsOpen(!optionsOpen)}>
+            <SlidersHorizontal />
+          </Button>
 
           <Button variant="ghost" size="sm" className="hidden sm:inline-flex" onClick={() => setHistoryOpen(true)}>
             <History /> History
@@ -209,6 +229,14 @@ export function EditorClient({
           </Button>
         </div>
       </header>
+
+      <div id="resume-options" hidden={!optionsOpen} className="shrink-0 bg-[var(--surface)] xl:hidden">
+        <div className="resume-options-bar">
+          {formatControls}
+          <Button variant="ghost" size="sm" className="sm:hidden" onClick={() => setHistoryOpen(true)}><History/> History</Button>
+          <Button variant="ghost" size="sm" className="sm:hidden" onClick={() => setShareOpen(true)}><Share2/> Share</Button>
+        </div>
+      </div>
 
       {/* conflict banner */}
       {saveState === "conflict" && conflictServer ? (
@@ -227,13 +255,13 @@ export function EditorClient({
       ) : null}
 
       {/* panes */}
-      <div className="flex min-h-0 flex-1">
-        <div className={mobileTab === "edit" ? "flex min-w-0 flex-1" : "hidden"}>
+      <div className="flex min-h-0 flex-1 overflow-hidden">
+        <div className={`${mobileTab === "edit" ? "flex" : "hidden"} min-h-0 min-w-0 flex-1 lg:flex`}>
           <div className="hidden lg:flex">
-            <SectionNav store={store} activeKey={activeKey} onSelect={setActiveKey} />
+            <SectionNav store={store} activeKey={activeKey} onSelect={selectSection} />
           </div>
-          <div className="min-w-0 flex-1 overflow-y-auto">
-            <div className="mx-auto max-w-2xl space-y-6 px-4 py-6 sm:px-6">
+          <div className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain">
+            <div className="mx-auto max-w-2xl space-y-5 p-4 xl:p-5">
               {docIsEmpty ? (
                 <div className="flex items-center justify-between gap-3 rounded-(--radius-lg) border border-dashed border-[var(--line-strong)] bg-[var(--surface)] px-4 py-3">
                   <p className="text-sm text-[var(--ink-2)]">
@@ -249,7 +277,7 @@ export function EditorClient({
                 <section
                   key={`${key}:${revision}`}
                   id={`sec-${key}`}
-                  className="scroll-mt-4 rounded-(--radius-lg) border border-[var(--line)] bg-[var(--surface)] shadow-(--shadow-sm)"
+                  className="editor-group scroll-mt-4 rounded-(--radius-lg) border border-[var(--line)] bg-[var(--surface)] shadow-(--shadow-sm)"
                 >
                   <h2 className="border-b border-[var(--line)] px-4 py-3 text-sm font-semibold text-[var(--ink)]">
                     {sectionTitle(key, data)}
@@ -267,11 +295,7 @@ export function EditorClient({
         </div>
 
         <div
-          className={
-            mobileTab === "preview"
-              ? "flex min-w-0 flex-1 lg:w-[45%] lg:max-w-[720px] lg:flex-none"
-              : "hidden lg:flex lg:w-[45%] lg:max-w-[720px] lg:flex-none"
-          }
+          className={`${mobileTab === "preview" ? "flex" : "hidden"} min-h-0 min-w-0 flex-1 overflow-hidden lg:flex lg:w-[45%] lg:max-w-[720px] lg:flex-none`}
         >
           <PreviewPane store={store} />
         </div>
@@ -311,6 +335,10 @@ function SaveIndicator({
   updatedAt: string;
   onRetry: () => void;
 }) {
+  // Format the timestamp in the browser's locale after hydration.
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
+
   const content = (() => {
     switch (state) {
       case "saving":
@@ -351,7 +379,7 @@ function SaveIndicator({
         return (
           <>
             <Check className="size-3.5 text-[var(--accent)]" />
-            <span className="text-[var(--muted)]">Saved {clockTime(updatedAt)}</span>
+            <span className="text-[var(--muted)]">Saved{mounted && ` ${clockTime(updatedAt)}`}</span>
           </>
         );
     }

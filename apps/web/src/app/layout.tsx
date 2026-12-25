@@ -1,15 +1,23 @@
 import type { Metadata, Viewport } from "next";
 import { Toaster } from "sonner";
+import "@fontsource-variable/geist/wght.css";
+import "@fontsource-variable/geist-mono/wght.css";
+import "@fontsource-variable/space-grotesk/wght.css";
 import "./globals.css";
 
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000"),
   title: {
-    default: "AIResume — AI Resume Builder | ATS-friendly resumes in minutes",
-    template: "%s · AIResume — AI Resume Builder",
+    default: "AIResume — One-page resume builder by wtfbuilds",
+    template: "%s · AIResume",
   },
-  description:
-    "AIResume is a focused resume workspace: structured forms instead of code, a live preview that updates as you type, and pixel-perfect, ATS-ready PDF exports. A wtfbuilds product.",
+  description: "Create a one-page resume with structured forms, live preview and selectable PDF text. Launched in wtfbuilds. Supported by INVERTISPREP.",
+  twitter: {
+    card: "summary_large_image",
+    title: "AIResume · Your best work, on one page.",
+    description: "Pick a template, fill in your details and export a one-page PDF.",
+    images: ["/brand/social.png"],
+  },
   keywords: [
     "ai resume builder",
     "ats friendly resume builder",
@@ -19,19 +27,24 @@ export const metadata: Metadata = {
   ],
   openGraph: {
     siteName: "AIResume",
-    title: "AIResume — AI Resume Builder",
-    description: "Structured forms, live preview, ATS-ready PDFs. Build a resume that gets you hired.",
+    title: "AIResume — Your best work, on one page.",
+    description: "Edit in simple forms, preview live, and download a one-page PDF.",
+    images: [{ url: "/brand/social.png", width: 1200, height: 630, alt: "AIResume by wtfbuilds, supported by INVERTISPREP" }],
     type: "website",
   },
   icons: {
-    icon: [{ url: "/favicon.svg", type: "image/svg+xml" }],
+    apple: "/apple-touch-icon.png",
+    icon: [
+      { url: "/favicon.svg", type: "image/svg+xml" },
+      { url: "/brand/icon-192.png", sizes: "192x192", type: "image/png" },
+    ],
   },
 };
 
 export const viewport: Viewport = {
   themeColor: [
     { media: "(prefers-color-scheme: light)", color: "#fafafa" },
-    { media: "(prefers-color-scheme: dark)", color: "#09090b" },
+    { media: "(prefers-color-scheme: dark)", color: "#101110" },
   ],
 };
 

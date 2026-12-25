@@ -9,14 +9,17 @@ dist/
 .env
 .env.*
 !.env.example
+client_secret_*.json
+atlas-credentials*.env
+retarded/package-lock.json
 
 # local runtime data (dev exports, pg data)
 .data/
 
-# infra
-infra/terraform/.terraform/
-infra/terraform/*.tfstate*
-infra/terraform/*.tfplan
+# archived Terraform state
+**/.terraform/
+*.tfstate*
+*.tfplan
 
 # misc
 .DS_Store

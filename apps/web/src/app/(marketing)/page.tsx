@@ -1,149 +1,77 @@
-import {
-  ArrowRight,
-  Eye,
-  FileText,
-  History,
-  LayoutTemplate,
-  ShieldCheck,
-  Type,
-} from "lucide-react";
 import Link from "next/link";
-import { Button } from "@airesume/ui";
-import { ResumePreviewFrame } from "@/components/marketing/resume-preview-frame";
+import { ArrowRight, Check, LayoutTemplate, Plus } from "lucide-react";
+import { Demo } from "@/components/marketing/demo";
+import { Gallery } from "@/components/marketing/gallery";
+import { LaunchCredits } from "@/components/marketing/logo";
+import { getSessionUser } from "@/lib/auth-guard";
 
-const FEATURES = [
-  {
-    icon: Type,
-    title: "Form-based editing",
-    body: "Fill structured fields — education, experience, projects, skills — with drag-and-drop ordering. No markup, no code, nothing to break.",
-  },
-  {
-    icon: Eye,
-    title: "Live preview",
-    body: "The rendered document updates as you type. What you see is byte-for-byte what downloads — one renderer, zero surprises.",
-  },
-  {
-    icon: FileText,
-    title: "ATS-ready exports",
-    body: "Pixel-perfect PDFs with selectable text, standard section names, and single-column safe layouts that applicant tracking systems parse.",
-  },
-  {
-    icon: History,
-    title: "Version history",
-    body: "Every save is snapshotted automatically. Compare, revisit, and restore any point in your resume's life.",
-  },
-  {
-    icon: LayoutTemplate,
-    title: "Templates, not themes",
-    body: "Four typographically disciplined templates. Switch anytime — your content never moves.",
-  },
-  {
-    icon: ShieldCheck,
-    title: "Your data stays yours",
-    body: "Export the raw JSON anytime. Delete your account and everything goes with it, within 24 hours.",
-  },
+const questions = [
+  ["What happens if I write too much?", "AIResume tightens spacing first, then adjusts margins and type. If there’s still too much text, the preview marks the page limit and tells you roughly how many lines to trim before you can export."],
+  ["Can I change the template later?", "Yes. Try a different layout in the editor whenever you like. Your sections and entries move with you."],
+  ["Who can see my resume?", "Your resume starts private. Anyone with a sharing link you create can view it. Revoke the link from the Share panel to stop access."],
+  ["Is it free?", "During beta you can keep five active resumes, use all four templates and download PDFs for free."],
+  ["Can I use AI to rewrite my experience?", "Writing suggestions and ATS analysis are planned. Today you write your own content and the editor takes care of spacing, layout and page fit."],
 ];
 
-export default function HomePage() {
+export default async function HomePage() {
+  const user = await getSessionUser();
+  const start = user ? "/dashboard?new=1" : "/sign-up";
   return (
     <>
-      {/* Hero */}
-      <section className="border-b border-[var(--line)]">
-        <div className="mx-auto max-w-6xl px-4 py-16 sm:px-6 sm:py-24">
-          <div className="grid items-center gap-12 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
-            <div>
-              <p className="mb-3 inline-flex items-center rounded-full border border-[var(--accent-line)] bg-[var(--accent-soft)] px-3 py-1 text-xs font-medium text-[var(--accent)]">
-                Free during beta
-              </p>
-              <h1 className="text-4xl font-bold tracking-tight text-[var(--ink)] sm:text-5xl">
-                Build a resume that gets you hired.
-              </h1>
-              <p className="mt-4 max-w-lg text-[15px] leading-relaxed text-[var(--ink-2)] sm:text-base">
-                AIResume is a focused resume workspace — structured forms instead of
-                fiddly code, a live preview that updates as you type, and
-                pixel-perfect, ATS-ready PDF exports.
-              </p>
-              <div className="mt-8 flex flex-wrap items-center gap-3">
-                <Link href="/sign-up">
-                  <Button size="lg">
-                    Start building — it&apos;s free <ArrowRight />
-                  </Button>
-                </Link>
-                <Link href="/templates">
-                  <Button variant="secondary" size="lg">
-                    Browse templates
-                  </Button>
-                </Link>
-              </div>
-              <p className="mt-3 text-xs text-[var(--muted)]">
-                No credit card required. Your first resume takes about ten minutes.
-              </p>
+      <section className="hero">
+        <div className="shell hero-layout">
+          <div className="hero-copy">
+            <div className="hero-kicker"><span aria-hidden="true"/> Free during beta</div>
+            <h1>Your best work,<br/>on <em>one page.</em></h1>
+            <p>Build a polished resume with simple forms, a live preview, and automatic one-page fitting. Download a PDF with selectable text.</p>
+            <div className="hero-actions">
+              <Link href={start} className="brand-cta">Build my resume <ArrowRight size={19}/></Link>
+              <Link href="/templates" className="brand-cta outline-cta"><LayoutTemplate size={18}/> Explore templates</Link>
             </div>
-            <ResumePreviewFrame className="hidden lg:block" url="app.airesume.com/resume/8f2c" />
-            <ResumePreviewFrame className="lg:hidden" url="app.airesume.com/resume/8f2c" />
+            <div className="hero-note"><Check size={16}/> No credit card required</div>
+          </div>
+          <Demo />
+        </div>
+      </section>
+      <div className="credit-band"><LaunchCredits /></div>
+      <section className="shell site-section" id="templates">
+        <div className="section-heading">
+          <div><span className="kicker">Templates</span><h2>One resume, four layouts.</h2></div>
+          <Link className="text-action" href="/templates">Browse templates <ArrowRight size={17}/></Link>
+        </div>
+        <Gallery signedIn={Boolean(user)} />
+      </section>
+      <section className="detail-band">
+        <div className="shell site-section detail-grid">
+          <div>
+            <span className="kicker">One-page auto-fit</span>
+            <h2>Keep the last line.</h2>
+            <p>When a line spills onto page two, AIResume tightens the spacing. If you still need to trim a few words, the editor shows you where the page ends.</p>
+            <Link href="/features" className="text-action">Explore the editor <ArrowRight size={17}/></Link>
+          </div>
+          <div className="fit-example" aria-label="Example of a skills section before and after auto-fit">
+            {[false, true].map(fits => <div key={String(fits)}>
+              <small>{fits ? "After auto-fit" : "Before"}</small>
+              <div className="fit-sheet" data-fit={fits}>
+                <b>Technical skills</b>
+                <p><strong>Languages:</strong> TypeScript, Python, SQL</p>
+                <p><strong>Tools:</strong> Git, Docker, PostgreSQL</p>
+              </div>
+            </div>)}
           </div>
         </div>
       </section>
-
-      {/* How it works strip */}
-      <section className="border-b border-[var(--line)] bg-[var(--surface)]">
-        <div className="mx-auto grid max-w-6xl gap-6 px-4 py-12 sm:grid-cols-3 sm:px-6">
-          {[
-            ["1", "Pick a template", "Four disciplined layouts. Switch anytime without losing content."],
-            ["2", "Fill the forms", "Structured sections with drag-to-reorder. The preview follows every keystroke."],
-            ["3", "Download the PDF", "One click. Selectable text, clean headings, parsed by every major ATS."],
-          ].map(([n, t, d]) => (
-            <div key={n} className="flex gap-4">
-              <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-[var(--accent-soft)] text-sm font-bold text-[var(--accent)]">
-                {n}
-              </span>
-              <div>
-                <h3 className="text-sm font-semibold text-[var(--ink)]">{t}</h3>
-                <p className="mt-1 text-sm leading-relaxed text-[var(--ink-2)]">{d}</p>
-              </div>
-            </div>
-          ))}
-        </div>
+      <section className="shell site-section questions" id="faq">
+        <div><span className="kicker">FAQ</span><h2>Before you start</h2></div>
+        <div>{questions.map(([q, answer]) => (
+          <details key={q}><summary>{q}<Plus size={18}/></summary><p>{answer}</p></details>
+        ))}</div>
       </section>
-
-      {/* Features */}
-      <section className="mx-auto max-w-6xl px-4 py-16 sm:px-6 sm:py-20">
-        <h2 className="text-2xl font-bold tracking-tight text-[var(--ink)] sm:text-3xl">
-          Everything a serious resume needs.
-        </h2>
-        <p className="mt-2 max-w-xl text-[15px] text-[var(--ink-2)]">
-          Nothing you don&apos;t. No wizard, no clutter — a calm, professional tool built for
-          people who iterate on their resume more than once a year.
-        </p>
-        <div className="mt-10 grid gap-x-8 gap-y-10 sm:grid-cols-2 lg:grid-cols-3">
-          {FEATURES.map((f) => (
-            <div key={f.title}>
-              <span className="flex size-9 items-center justify-center rounded-(--radius) border border-[var(--line)] bg-[var(--surface)] shadow-(--shadow-sm)">
-                <f.icon className="size-4 text-[var(--accent)]" />
-              </span>
-              <h3 className="mt-3 text-[15px] font-semibold text-[var(--ink)]">{f.title}</h3>
-              <p className="mt-1.5 text-sm leading-relaxed text-[var(--ink-2)]">{f.body}</p>
-            </div>
-          ))}
+      <div className="closing">
+        <div className="shell"><h2>Ready to write your resume?</h2>
+          <Link className="brand-cta" href="/templates">Start with a template <ArrowRight size={18}/></Link>
         </div>
-      </section>
-
-      {/* Closing CTA */}
-      <section className="border-t border-[var(--line)] bg-[var(--surface)]">
-        <div className="mx-auto flex max-w-6xl flex-col items-center px-4 py-16 text-center sm:px-6">
-          <h2 className="text-2xl font-bold tracking-tight text-[var(--ink)] sm:text-3xl">
-            Your next opportunity starts with one page.
-          </h2>
-          <p className="mt-2 max-w-md text-[15px] text-[var(--ink-2)]">
-            Make it the best-written page about you. AIResume handles the formatting.
-          </p>
-          <Link href="/sign-up" className="mt-6">
-            <Button size="lg">
-              Create your free account <ArrowRight />
-            </Button>
-          </Link>
-        </div>
-      </section>
+      </div>
     </>
   );
 }

@@ -7,7 +7,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
   const tags = await listTags(user.id).catch(() => []);
 
   return (
-    <div className="flex min-h-dvh">
+    <div className="workspace flex min-h-dvh">
       <DashboardSidebar
         user={{ name: user.name, email: user.email }}
         tags={tags.map((t) => ({ id: t.id, name: t.name }))}

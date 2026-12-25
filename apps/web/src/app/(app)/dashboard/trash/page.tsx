@@ -18,10 +18,11 @@ export default async function TrashPage() {
   }));
 
   return (
-    <main className="mx-auto w-full max-w-4xl px-4 pb-16 pt-20 md:px-8 md:pt-10">
-      <h1 className="text-xl font-bold tracking-tight text-[var(--ink)]">Trash</h1>
+    <main className="workspace-main mx-auto w-full max-w-4xl px-4 pb-16 pt-20 md:px-8 md:pt-10">
+      <span className="brand-label workspace-title">Workspace</span>
+      <h1>Trash</h1>
       <p className="mb-6 mt-1 text-sm text-[var(--ink-2)]">
-        Items are removed permanently after 30 days.
+        Restore a resume or delete it permanently.
       </p>
       <ResumeList items={listItems} status="trashed" />
     </main>
