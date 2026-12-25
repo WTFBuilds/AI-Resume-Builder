@@ -74,7 +74,7 @@ export function Dropdown({ trigger, children, align = "end", width = 200 }: Drop
                 ref={menuRef}
                 role="menu"
                 style={{ top: pos?.top ?? -9999, left: pos?.left ?? -9999, width }}
-                className="fixed z-50 overflow-hidden rounded-(--radius) border border-[var(--line)] bg-[var(--surface)] py-1 shadow-(--shadow-md)"
+                className="fixed z-50 overflow-hidden rounded-(--radius) border border-[var(--line)] bg-[var(--surface)] py-1 shadow-(--shadow-lg)"
               >
                 {children}
               </div>

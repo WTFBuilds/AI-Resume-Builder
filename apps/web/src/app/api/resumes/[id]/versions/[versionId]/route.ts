@@ -1,5 +1,4 @@
-import { eq } from "drizzle-orm";
-import { db, NotFoundError, requireResume, resumeVersion } from "@airesume/db";
+import { getVersion } from "@airesume/db";
 import { NextResponse } from "next/server";
 import { apiUser, handleApiError } from "@/lib/api";
 
@@ -12,10 +11,7 @@ export async function GET(
   if (response) return response;
   try {
     const { id, versionId } = await params;
-    await requireResume(user.id, id);
-    const rows = await db.select().from(resumeVersion).where(eq(resumeVersion.id, versionId));
-    const version = rows[0];
-    if (!version || version.resumeId !== id) throw new NotFoundError("Version not found");
+    const version = await getVersion(user.id, id, versionId);
     return NextResponse.json({
       id: version.id,
       label: version.label,

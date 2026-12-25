@@ -24,12 +24,12 @@ function ModernDocument({ data, config }: TemplateProps) {
 
   const css = `
 ${baseCss({ page, font: resolveFont(config, "sans"), metrics, accent })}
-.header { margin-bottom: 1.4em; }
+.header { margin-bottom: calc(1.4em * var(--spacing)); }
 .header h1 { font-size: 1.9em; font-weight: 750; letter-spacing: -0.2px; }
 .header .label { margin-top: 0.2em; color: ${accent}; font-weight: 600; font-size: 1em; }
 .contact { margin-top: 0.45em; font-size: 0.88em; color: #444; }
 .contact .sep { margin: 0 0.5em; color: #c4c9c4; }
-.section { margin-bottom: 1.3em; }
+.section { margin-bottom: calc(1.3em * var(--spacing)); }
 .section > h2 {
   font-size: 0.86em;
   text-transform: uppercase;
@@ -38,9 +38,9 @@ ${baseCss({ page, font: resolveFont(config, "sans"), metrics, accent })}
   color: ${accent};
   border-bottom: 2px solid ${accent};
   padding-bottom: 0.3em;
-  margin-bottom: 0.8em;
+  margin-bottom: calc(0.8em * var(--spacing));
 }
-.entry { margin-bottom: 1em; }
+.entry { margin-bottom: calc(1em * var(--spacing)); }
 .entry:last-child { margin-bottom: 0; }
 .row { display: flex; justify-content: space-between; align-items: baseline; gap: 1em; }
 .entry .title { font-weight: 700; }

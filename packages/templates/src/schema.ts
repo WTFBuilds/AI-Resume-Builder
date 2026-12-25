@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 /**
- * Resume document schema — JSON-Resume-compatible shape, stored as jsonb.
+ * Resume document schema — JSON-Resume-compatible shape, stored as a MongoDB document.
  * Every entry carries a client-side id so the editor can key/drag rows.
  * This schema is the single validation boundary for every write.
  */

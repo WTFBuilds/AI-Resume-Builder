@@ -1,26 +1,27 @@
-/*
- * AIResume design tokens — quiet, professional, no gradients.
- * Mapped into Tailwind via @theme inline in the app's globals.css.
- */
+/* AIResume · shared workspace and public brand tokens */
 
 :root {
-  --canvas: #fafafa;
-  --surface: #ffffff;
-  --surface-2: #f4f4f5;
-  --ink: #18181b;
-  --ink-2: #52525b;
-  --muted: #a1a1aa;
-  --line: #e4e4e7;
-  --line-strong: #d4d4d8;
+  --brand: #c3f53c;
+  --brand-hover: #d2ff62;
+  --on-brand: #111210;
+  --font-display: "Space Grotesk Variable", "Geist Variable", system-ui, sans-serif;
+  --canvas: #fafaf7;
+  --surface: #fff;
+  --surface-2: #f2f3ef;
+  --ink: #141613;
+  --ink-2: #484c46;
+  --muted: #62665f;
+  --line: #e0e3dc;
+  --line-strong: #c3c8be;
 
-  --accent: #166534;
-  --accent-hover: #14532d;
-  --accent-soft: #ecfdf5;
-  --accent-line: #bbf7d0;
+  --accent: #406000;
+  --accent-hover: #314b00;
+  --accent-soft: #edf7d5;
+  --accent-line: #c5dc8c;
 
-  --danger: #dc2626;
+  --danger: #bd2525;
   --danger-soft: #fef2f2;
-  --warning: #b45309;
+  --warning: #914700;
   --warning-soft: #fffbeb;
   --info: #1d4ed8;
   --info-soft: #eff6ff;
@@ -33,30 +34,29 @@
   --radius: 8px;
   --radius-lg: 12px;
 
-  --font-ui: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Inter, Roboto,
-    "Helvetica Neue", Arial, sans-serif;
+  --font-ui: "Geist Variable", system-ui, sans-serif;
   --font-serif: Georgia, "Times New Roman", Times, serif;
-  --font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+  --font-mono: "Geist Mono Variable", ui-monospace, monospace;
 }
 
 .dark {
-  --canvas: #09090b;
-  --surface: #111113;
-  --surface-2: #1b1b1f;
-  --ink: #fafafa;
-  --ink-2: #a1a1aa;
-  --muted: #71717a;
-  --line: #26262a;
-  --line-strong: #3f3f46;
+  --canvas: #101110;
+  --surface: #191b19;
+  --surface-2: #222422;
+  --ink: #fcfcfa;
+  --ink-2: #b3b5b0;
+  --muted: #9b9e98;
+  --line: #30332f;
+  --line-strong: #474b44;
 
-  --accent: #16a34a;
-  --accent-hover: #22c55e;
-  --accent-soft: #052e16;
-  --accent-line: #14532d;
+  --accent: #c3f53c;
+  --accent-hover: #d5ff68;
+  --accent-soft: #273219;
+  --accent-line: #455c23;
 
-  --danger: #ef4444;
+  --danger: #ff8989;
   --danger-soft: #2c1212;
-  --warning: #d97706;
+  --warning: #ffc16a;
   --warning-soft: #271a05;
   --info: #60a5fa;
   --info-soft: #0c1a33;

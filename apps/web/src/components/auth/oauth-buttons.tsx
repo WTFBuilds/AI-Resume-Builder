@@ -1,7 +1,6 @@
 "use client";
 
-import { authClient } from "@airesume/auth/client";
-import { Github } from "lucide-react";
+import { useFormStatus } from "react-dom";
 import { Button } from "@airesume/ui";
 
 function GoogleIcon() {
@@ -27,55 +26,13 @@ function GoogleIcon() {
   );
 }
 
-export function OAuthButtons({
-  google,
-  github,
-  redirectTo,
-  onError,
-}: {
-  google: boolean;
-  github: boolean;
-  redirectTo?: string;
-  onError: (message: string) => void;
-}) {
-  if (!google && !github) return null;
-
-  const callback = "/dashboard";
-  void redirectTo;
-
-  async function signInGoogle() {
-    const res = await authClient.signIn.social({
-      provider: "google",
-      callbackURL: callback,
-    });
-    if (res.error) onError(res.error.message ?? "Google sign-in failed");
-  }
-
-  async function signInGithub() {
-    const res = await authClient.signIn.social({
-      provider: "github",
-      callbackURL: callback,
-    });
-    if (res.error) onError(res.error.message ?? "GitHub sign-in failed");
-  }
-
+export function GoogleSignIn() {
+  const { pending } = useFormStatus();
   return (
-    <div className="mt-5 space-y-2">
-      {google ? (
-        <Button variant="secondary" className="w-full" onClick={signInGoogle}>
-          <GoogleIcon /> Continue with Google
-        </Button>
-      ) : null}
-      {github ? (
-        <Button variant="secondary" className="w-full" onClick={signInGithub}>
-          <Github /> Continue with GitHub
-        </Button>
-      ) : null}
-      <div className="flex items-center gap-3 py-1">
-        <span className="h-px flex-1 bg-[var(--line)]" />
-        <span className="text-[11px] uppercase tracking-wider text-[var(--muted)]">or</span>
-        <span className="h-px flex-1 bg-[var(--line)]" />
-      </div>
+    <div className="mt-5 space-y-3">
+      <Button disabled={pending} type="submit" variant="secondary" className="w-full min-h-12 bg-white text-[#151613] hover:bg-[#f2f4eb]">
+        <GoogleIcon /> Continue with Google
+      </Button>
     </div>
   );
 }

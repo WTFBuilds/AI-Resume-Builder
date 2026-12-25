@@ -13,7 +13,7 @@ export async function GET(_req: Request, { params }: RouteParams) {
   try {
     const { id } = await params;
     await requireResume(user.id, id);
-    const versions = await listVersions(id, 100);
+    const versions = await listVersions(user.id, id, 100);
     return NextResponse.json({
       versions: versions.map((v) => {
         const snapshot = v.snapshot as { title?: string };

@@ -1,11 +1,8 @@
 "use client";
 
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { renderResumeHtml } from "@airesume/templates/render";
-import type { ResumeConfig, ResumeData } from "@airesume/templates";
-
-const PAGE_W = 816;
-const PAGE_H = 1056;
+import { fitResume, PAGE_SIZES, type ResumeConfig, type ResumeData } from "@airesume/templates";
 
 /** Read-only public renderer — same engine as the editor preview. */
 export function ShareView({
@@ -22,27 +19,40 @@ export function ShareView({
     [data, config, templateId],
   );
 
-  // fit A4/Letter to the window, min 0.4 for small screens
-  const scale = typeof window === "undefined" ? 0.6 : Math.min(1, (window.innerWidth - 48) / PAGE_W);
+  const viewport = useRef<HTMLDivElement>(null);
+  const [available, setAvailable] = useState(0);
+  const [height, setHeight] = useState(0);
+  const page = PAGE_SIZES[config.pageSize];
+  const width = page.w * 96;
+  const scale = Math.min(1, available / width);
+  const fullHeight = Math.max(page.h * 96, height);
+
+  useEffect(() => {
+    const container = viewport.current;
+    if (!container) return;
+    const observer = new ResizeObserver(([entry]) => setAvailable(entry.contentRect.width));
+    observer.observe(container);
+    return () => observer.disconnect();
+  }, []);
+
+  async function fitFrame(frame: HTMLIFrameElement) {
+    const doc = frame.contentDocument;
+    if (!doc?.querySelector(".page")) return;
+    const result = await fitResume(doc);
+    if (frame.contentDocument === doc) setHeight(result.height);
+  }
 
   return (
-    <div className="flex justify-center overflow-hidden px-3 py-8">
-      <div style={{ height: PAGE_H * scale }} className="w-full">
+    <div ref={viewport} className="px-3 py-8">
+      <div className="relative mx-auto overflow-clip bg-white shadow-(--shadow-lg)"
+        style={{ width: width * scale, height: fullHeight * scale }}>
         <iframe
           title="Shared resume"
           srcDoc={html}
           sandbox="allow-same-origin"
-          style={{
-            width: PAGE_W,
-            height: PAGE_H,
-            border: 0,
-            transform: `scale(${scale})`,
-            transformOrigin: "top center",
-            display: "block",
-            margin: "0 auto",
-            background: "#fff",
-            boxShadow: "var(--shadow-lg)",
-          }}
+          onLoad={(event) => void fitFrame(event.currentTarget)}
+          className="absolute left-0 top-0 origin-top-left border-0"
+          style={{ width, height: fullHeight, transform: `scale(${scale})` }}
         />
       </div>
     </div>

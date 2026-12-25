@@ -40,7 +40,7 @@ export interface EditorActions {
   flush: () => Promise<void>;
   resolveConflict: (mode: "mine" | "theirs") => void;
   /** Replace the whole document from a version snapshot (History → Restore). */
-  restoreSnapshot: (snapshot: { title: string; data: ResumeData; config: ResumeConfig }) => void;
+  restoreSnapshot: (snapshot: EditorDoc) => void;
 }
 
 const SAVE_DEBOUNCE_MS = 1500;
@@ -58,14 +58,24 @@ export function createEditorStore(init: { resumeId: string; doc: EditorDoc; upda
   let lastHistoryPush = 0;
 
   const store = createStore<EditorState & EditorActions>()((set, get) => {
+    let pending: Promise<void> | null = null;
+
     function scheduleSave() {
+      if (get().conflictServer) return;
       set({ saveState: "dirty" });
       if (saveTimer) clearTimeout(saveTimer);
       saveTimer = setTimeout(() => void doSave(), SAVE_DEBOUNCE_MS);
     }
 
     async function doSave(): Promise<void> {
-      const { resumeId, title, data, config, updatedAt, saveState } = get();
+      if (pending) return pending;
+      if (get().saveState === "saved" || get().saveState === "conflict") return;
+      pending = saveOnce().finally(() => { pending = null; });
+      return pending;
+    }
+
+    async function saveOnce() {
+      const { resumeId, title, templateId, data, config, updatedAt, saveState } = get();
       if (saveState === "conflict") return;
       if (saveTimer) {
         clearTimeout(saveTimer);
@@ -76,15 +86,17 @@ export function createEditorStore(init: { resumeId: string; doc: EditorDoc; upda
         const res = await fetch(`/api/resumes/${resumeId}`, {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ title, data, config, baseUpdatedAt: updatedAt }),
+          body: JSON.stringify({ title, templateId, data, config, baseUpdatedAt: updatedAt }),
+          signal: AbortSignal.timeout(20000),
         });
         if (res.status === 409) {
           const body = await res.json();
+          if (!body.resume) throw new Error("Save rejected");
           set({
             saveState: "conflict",
             conflictServer: {
               title: body.resume.title,
-              templateId: get().templateId,
+              templateId: body.resume.templateId,
               data: body.resume.data,
               config: body.resume.config,
               updatedAt: body.updatedAt,
@@ -102,7 +114,9 @@ export function createEditorStore(init: { resumeId: string; doc: EditorDoc; upda
       } catch {
         retryCount += 1;
         if (retryCount <= MAX_RETRIES) {
-          setTimeout(() => void doSave(), 2000 * retryCount);
+          if (saveTimer) clearTimeout(saveTimer);
+          set({ saveState: "error" });
+          saveTimer = setTimeout(() => void doSave(), 2000 * retryCount);
         } else {
           set({ saveState: "error" });
         }
@@ -138,28 +152,28 @@ export function createEditorStore(init: { resumeId: string; doc: EditorDoc; upda
       revision: 0,
 
       setTitle: (title) => {
-        set({ title });
         pushHistory();
+        set({ title });
         scheduleSave();
       },
 
       setTemplate: (templateId) => {
-        set({ templateId });
         pushHistory();
+        set({ templateId });
         scheduleSave();
       },
 
       update: (mutator) => {
         const draft = clone(get().data);
         mutator(draft);
-        set({ data: draft });
         pushHistory();
+        set({ data: draft });
         scheduleSave();
       },
 
       patchConfig: (patch) => {
-        set({ config: { ...get().config, ...patch } });
         pushHistory();
+        set({ config: { ...get().config, ...patch } });
         scheduleSave();
       },
 
@@ -200,13 +214,16 @@ export function createEditorStore(init: { resumeId: string; doc: EditorDoc; upda
           clearTimeout(saveTimer);
           saveTimer = null;
         }
-        if (get().saveState !== "saved") await doSave();
+        await doSave();
+        while (get().saveState === "dirty") await doSave();
       },
 
       restoreSnapshot: (snapshot) => {
         const { revision } = get();
+        pushHistory();
         set({
           title: snapshot.title,
+          templateId: snapshot.templateId,
           data: clone(snapshot.data),
           config: clone(snapshot.config),
           revision: revision + 1,
@@ -220,6 +237,7 @@ export function createEditorStore(init: { resumeId: string; doc: EditorDoc; upda
         if (mode === "theirs") {
           set({
             title: conflictServer.title,
+            templateId: conflictServer.templateId,
             data: conflictServer.data,
             config: conflictServer.config,
             updatedAt: conflictServer.updatedAt,

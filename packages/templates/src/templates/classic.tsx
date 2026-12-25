@@ -18,11 +18,11 @@ function ClassicDocument({ data, config }: TemplateProps) {
 
   const css = `
 ${baseCss({ page, font: resolveFont(config, "serif"), metrics, accent: config.accent })}
-.header { text-align: center; margin-bottom: 1.5em; }
+.header { text-align: center; margin-bottom: calc(1.5em * var(--spacing)); }
 .header h1 { font-size: 2.05em; font-weight: 700; letter-spacing: 0.4px; }
 .contact { margin-top: 0.4em; font-size: 0.88em; color: #333; }
 .contact .sep { margin: 0 0.55em; color: #9a9a9a; }
-.section { margin-bottom: 1.25em; }
+.section { margin-bottom: calc(1.25em * var(--spacing)); }
 .section > h2 {
   font-size: 0.92em;
   text-transform: uppercase;
@@ -30,9 +30,9 @@ ${baseCss({ page, font: resolveFont(config, "serif"), metrics, accent: config.ac
   font-weight: 700;
   border-bottom: 1.4px solid #2b2b2b;
   padding-bottom: 0.32em;
-  margin-bottom: 0.75em;
+  margin-bottom: calc(0.75em * var(--spacing));
 }
-.entry { margin-bottom: 0.95em; }
+.entry { margin-bottom: calc(0.95em * var(--spacing)); }
 .entry:last-child { margin-bottom: 0; }
 .row { display: flex; justify-content: space-between; align-items: baseline; gap: 1em; }
 .entry .title { font-weight: 700; }

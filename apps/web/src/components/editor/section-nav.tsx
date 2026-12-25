@@ -1,5 +1,7 @@
 "use client";
 
+import { useId } from "react";
+
 import { Eye, EyeOff, GripVertical, Plus, Trash2 } from "lucide-react";
 import {
   DndContext,
@@ -75,7 +77,7 @@ function NavRow({
       style={{ transform: CSS.Transform.toString(transform), transition }}
       className={[
         "group flex items-center gap-1.5 rounded-(--radius) px-1.5 py-1 transition-colors",
-        active ? "bg-[var(--accent-soft)]" : "hover:bg-[var(--surface-2)]",
+        active ? "workspace-active bg-[var(--accent-soft)]" : "hover:bg-[var(--surface-2)]",
         isDragging ? "z-10 shadow-(--shadow-md)" : "",
       ].join(" ")}
     >
@@ -83,7 +85,7 @@ function NavRow({
         ref={setActivatorNodeRef}
         type="button"
         aria-label="Reorder section"
-        className="cursor-grab touch-none rounded-(--radius-sm) p-0.5 text-[var(--muted)] opacity-0 transition-opacity hover:text-[var(--ink-2)] group-hover:opacity-100 active:cursor-grabbing"
+        className="cursor-grab touch-none rounded-(--radius-sm) p-0.5 text-[var(--muted)] opacity-0 transition-opacity focus-visible:opacity-100 hover:text-[var(--ink-2)] group-hover:opacity-100 active:cursor-grabbing"
         {...attributes}
         {...listeners}
       >
@@ -98,7 +100,7 @@ function NavRow({
         ].join(" ")}
       >
         <span className={`size-1.5 shrink-0 rounded-full ${DOT[dot]}`} />
-        <span className="truncate">{label}</span>
+        <span className="truncate" title={label}>{label}</span>
       </button>
       {trailing}
     </div>
@@ -117,6 +119,7 @@ export function SectionNav({
   const data = useEditor(store, (s) => s.data);
   const config = useEditor(store, (s) => s.config);
 
+  const dragId = useId();
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
@@ -158,16 +161,16 @@ export function SectionNav({
   }
 
   return (
-    <div className="flex h-full w-56 shrink-0 flex-col border-r border-[var(--line)] bg-[var(--surface)]">
+    <div className="editor-outline flex h-full w-48 xl:w-56 shrink-0 flex-col border-r border-[var(--line)] bg-[var(--surface)]">
       <div className="flex items-center justify-between px-3 pb-2 pt-3">
-        <span className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[var(--muted)]">
+        <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-[var(--muted)]">
           Sections
         </span>
         <Button variant="ghost" size="icon-sm" aria-label="Add section" onClick={addCustomSection}>
           <Plus />
         </Button>
       </div>
-      <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
+      <DndContext id={dragId} sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
         <SortableContext items={allKeys} strategy={verticalListSortingStrategy}>
           <nav className="flex-1 space-y-0.5 overflow-y-auto px-2 pb-3">
             {allKeys.map((key) => (
@@ -176,7 +179,7 @@ export function SectionNav({
                 id={key}
                 active={activeKey === key}
                 dimmed={hidden.has(key)}
-                label={sectionTitle(key, data)}
+                label={key === "basics" ? "Personal info" : sectionTitle(key, data)}
                 dot={completion(key, data)}
                 onSelect={() => onSelect(key)}
                 trailing={
@@ -185,7 +188,7 @@ export function SectionNav({
                       type="button"
                       aria-label={hidden.has(key) ? "Show section" : "Hide section"}
                       onClick={() => toggleHidden(key)}
-                      className="rounded-(--radius-sm) p-1 text-[var(--muted)] opacity-0 transition-opacity hover:bg-[var(--surface-2)] hover:text-[var(--ink-2)] group-hover:opacity-100"
+                      className="rounded-(--radius-sm) p-1 text-[var(--muted)] opacity-0 group-focus-within:opacity-100 transition-opacity hover:bg-[var(--surface-2)] hover:text-[var(--ink-2)] group-hover:opacity-100"
                     >
                       {hidden.has(key) ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}
                     </button>
@@ -198,7 +201,7 @@ export function SectionNav({
                             d.custom = d.custom.filter((c) => c.id !== key.slice("custom:".length));
                           });
                         }}
-                        className="rounded-(--radius-sm) p-1 text-[var(--muted)] opacity-0 transition-opacity hover:bg-[var(--danger-soft)] hover:text-[var(--danger)] group-hover:opacity-100"
+                        className="rounded-(--radius-sm) p-1 text-[var(--muted)] opacity-0 transition-opacity focus-visible:opacity-100 hover:bg-[var(--danger-soft)] hover:text-[var(--danger)] group-hover:opacity-100"
                       >
                         <Trash2 className="size-3.5" />
                       </button>

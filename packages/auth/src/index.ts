@@ -4,6 +4,4 @@ export {
   useSession,
   signIn,
   signOut,
-  googleOAuthEnabled,
-  githubOAuthEnabled,
 } from "./client";
